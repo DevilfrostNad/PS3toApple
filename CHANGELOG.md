@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.13
+
+- Exported games monitor launcher exit through a macOS process notification. They exit when the launcher is killed, including during startup. The launcher forwards ordinary stop signals and terminates an unresponsive game after a three-second grace period.
+- Finder launches default to `PS3_VERBOSE=0` so redirecting stderr to the run report does not enable per-event trace logging on guest threads. Explicit overrides and console diagnostics remain available. The latest measured crater FPS is from 0.4.12.
+
 ## 0.4.12
 
 - The verified inFamous profile submits a Metal command buffer after 2,048 render records. In nine alternating ten-second windows during movement in the crater, the M2 completed 14.16 fresh frames/s at 2,048 records, 11.94 at 8,192 and 10.06 at 512. The 2,048-record intervals ranged from 12.9 to 14.9 FPS and the slowest rolling second contained five fresh frames. The source resolution was 1280×720. Screen presentation timestamps were unavailable during these intervals.

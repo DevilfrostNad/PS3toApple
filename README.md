@@ -10,6 +10,8 @@
 
 PS3toApple takes a PS3 executable, recompiles it for Apple silicon and packages the game and its runtime in a macOS application. You can launch the result from Finder or keep it in the launcher's controller-friendly library. Open the gear icon and choose **Настройки → Язык интерфейса → English** to switch the launcher to English. The choice applies immediately and is remembered. The PS3 system language has its own setting.
 
+**Version 0.4.13** reduces background CPU and log traffic. Finder launches keep a run report and skip the high-volume event and wait traces by default. Newly exported games stop when their launcher quits or is force-quit. Rebuild an older export to pick up these changes.
+
 ## Try a game in a few minutes
 
 1. On an **Apple silicon Mac running macOS 14 or later**, install Xcode or its Command Line Tools and Python 3.10 or later. These tools are needed on the Mac that builds the game. A Mac running an exported game only needs Apple silicon and macOS 14 or later.

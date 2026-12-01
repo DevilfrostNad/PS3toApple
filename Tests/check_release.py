@@ -1,18 +1,55 @@
 """Integration check. Pass a packaged PS3toApple.app; all saves stay in a temp home."""
 import hashlib
+from contextlib import closing
 import json
 import os
+import select
 import shutil
+import signal
 import struct
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 
 SRC = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(SRC))
 from preflight import check_space
+
+def verify_launcher_exit(game, latest, env):
+    previous = latest.read_text()
+    with subprocess.Popen([game/'Contents/MacOS/Launch', '--console'], env=env,
+                          stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL) as launcher, closing(select.kqueue()) as queue:
+        child = None
+        try:
+            limit = time.monotonic() + 8
+            while time.monotonic() < limit and launcher.poll() is None:
+                current = latest.read_text()
+                record = latest.parent/'Runs'/json.loads(current)/'run.json'
+                if current != previous and record.exists():
+                    child = json.loads(record.read_text()).get('pid')
+                    if child:
+                        break
+                time.sleep(0.025)
+            assert child, 'Exported game never started'
+            event = select.kevent(child, filter=select.KQ_FILTER_PROC,
+                                  flags=select.KQ_EV_ADD, fflags=select.KQ_NOTE_EXIT)
+            queue.control([event], 0, 0)
+            launcher.kill()
+            launcher.wait(timeout=5)
+            assert queue.control(None, 1, 5), 'Game survived abrupt launcher exit'
+            child = None
+        finally:
+            if launcher.poll() is None:
+                launcher.kill()
+            if child:
+                try:
+                    os.kill(child, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
 def verify_policy_calls(resources, base):
     tools = resources / 'SDK/tools'
@@ -112,6 +149,7 @@ def verify(app):
             assert scene in (current/'screen.txt').read_text()
             assert not (current/'first-frame').exists()
             assert (latest.parent/'dev_hdd0/home/00000001/savedata/SIGNAL01.dat').read_bytes()==bytes([level])
+        verify_launcher_exit(game, latest, env)
         # Preserve bundle identity and simulate a guest engine that exits early.
         replacement=base/'false'
         replacement.write_text('#!/bin/sh\nexit 7\n')
@@ -133,6 +171,28 @@ def verify(app):
         assert default.resolve() == expected.resolve() and default.is_dir()
         disabled = subprocess.check_output(launch, env={**env, 'PS3RECOMP_MSL_CACHE': ''}, text=True, timeout=10)
         assert disabled == '\n'
+        child.write_text('#!/bin/sh\nprintenv PS3_VERBOSE > "$PS3TOAPPLE_FRAME_FILE"\n')
+        for explicit in (None, '1'):
+            test_env = dict(env)
+            test_env.pop('PS3_VERBOSE', None)
+            if explicit is not None:
+                test_env['PS3_VERBOSE'] = explicit
+            subprocess.run(launch[:1], env=test_env, check=True, timeout=5)
+            current = latest.parent/'Runs'/json.loads(latest.read_text())
+            assert (current/'first-frame').read_text().strip() == (explicit or '0')
+        # A guest can install its own signal handlers. Give it a grace period,
+        # then verify that stopping the launcher also reaps an unresponsive guest.
+        child.write_text(f'#!{sys.executable}\nimport signal\n'
+                         'signal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+                         'signal.alarm(12)\nprint("ready", flush=True)\nsignal.pause()\n')
+        with subprocess.Popen(launch, env=env, stdout=subprocess.PIPE, text=True) as stubborn:
+            assert select.select([stubborn.stdout], [], [], 5)[0]
+            assert stubborn.stdout.readline().strip() == 'ready'
+            stubborn.terminate()
+            stubborn.wait(timeout=8)
+        current = latest.parent/'Runs'/json.loads(latest.read_text())
+        record = json.loads((current/'run.json').read_text())
+        assert record['signal'] and record['exitCode'] == signal.SIGKILL
     print('PASS: metadata, invalid files, space check, export, progress, resume, game completion and failed run report.')
 
 if __name__=='__main__':

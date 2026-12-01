@@ -21,7 +21,7 @@ xcrun swiftc -parse-as-library InterfaceLanguage.swift TestReport.swift Tests/Te
 Tests/check_language.sh ./build/PS3toApple.app
 ```
 
-The release check builds Signal into a temporary directory, tests invalid inputs, plays the four puzzles, relaunches the game with the saved level, and checks both normal and failed termination records. The controller check uses two virtual controllers to exercise exclusive input capture and disconnect handling.
+The release check builds Signal into a temporary directory, tests invalid inputs, plays the four puzzles, relaunches the game with the saved level, and checks both normal and failed termination records. The release check also verifies cleanup after abrupt launcher exit and termination of a guest that ignores SIGTERM. Finder launches use quiet event tracing by default. Use `PS3_VERBOSE=1` to capture per-event diagnostics. The controller check uses two virtual controllers to exercise exclusive input capture and disconnect handling.
 
 ## Export a game from the command line
 

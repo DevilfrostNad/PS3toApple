@@ -35,6 +35,8 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
             shutil.copyfile(path, dest)
     shutil.copyfile(engine / "runtime/spu/spu_dispatch_mt.c", sdk / "runtime/spu/spu_dispatch_mt.c")
     objects = build / "CMakeFiles/MyGameRecomp.dir"
+    subprocess.run(["xcrun", "clang", "-O2", "-target", "arm64-apple-macos14.0", "-c",
+                    HERE / "parent_watch.c", "-o", sdk / "objects/parent_watch.o"], check=True)
     for name in ("main.cpp", "stubs.cpp", "port_extension.cpp", "ppu_loader.cpp", "ppu_hle.cpp",
                  "ppu_fs.cpp", "ppu_sysprx.cpp", "ppu_hle_nids.cpp"):
         path, = objects.rglob(name + ".o")
@@ -79,7 +81,7 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
     with (app / "Contents/Info.plist").open("wb") as stream:
         plistlib.dump(dict(CFBundleName="PS3toApple", CFBundleDisplayName="PS3toApple", CFBundleIconFile="AppIcon", CFBundleExecutable="PS3toApple",
                            CFBundleIdentifier="local.ps3toapple.builder", CFBundlePackageType="APPL",
-                           CFBundleShortVersionString="0.4.12", CFBundleVersion="17", CFBundleLocalizations=["ru", "en"], LSMinimumSystemVersion="14.0",
+                           CFBundleShortVersionString="0.4.13", CFBundleVersion="18", CFBundleLocalizations=["ru", "en"], LSMinimumSystemVersion="14.0",
                            CFBundleDevelopmentRegion="ru", NSHighResolutionCapable=True), stream)
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
 

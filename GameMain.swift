@@ -30,8 +30,12 @@ struct GameMain {
             env["PS3_HDD0_ROOT"] = disk.path
             env["PS3_HDD1_ROOT"] = cache.path
             env["PS3_TITLE"] = title
+            env["PS3TOAPPLE_LAUNCHER_PID"] = String(getpid())
             env["PS3TOAPPLE_FRAME_FILE"] = dir.appendingPathComponent("first-frame").path
             let console = CommandLine.arguments.contains("--console")
+            // Finder launches redirect stderr to the run report. Keep per-event
+            // traces opt-in there, just as on an interactive terminal.
+            if !console && env["PS3_VERBOSE"] == nil { env["PS3_VERBOSE"] = "0" }
             let build = try JSONSerialization.jsonObject(with: Data(contentsOf: resources.appendingPathComponent("Build.json"))) as? [String: Any]
             if build?["infamous_runtime"] as? Bool == true {
                 if env["PS3TOAPPLE_METAL_BATCH_RECORDS"] == nil { env["PS3TOAPPLE_METAL_BATCH_RECORDS"] = "2048" }
@@ -72,7 +76,13 @@ struct GameMain {
             let forward = [SIGTERM, SIGINT, SIGHUP].map { number -> DispatchSourceSignal in
                 Darwin.signal(number, SIG_IGN)
                 let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
-                source.setEventHandler { if child.isRunning { kill(child.processIdentifier, number) } }
+                source.setEventHandler {
+                    guard child.isRunning else { return }
+                    kill(child.processIdentifier, number)
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+                        if child.isRunning { kill(child.processIdentifier, SIGKILL) }
+                    }
+                }
                 source.resume()
                 return source
             }
