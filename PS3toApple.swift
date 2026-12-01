@@ -25,7 +25,8 @@ struct Console: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var game: Game { library.selected }
     private var scope: String? { personal ? game.bundleID : nil }
-    private let optionIcons = ["arrow.up.left.and.arrow.down.right","macwindow","circle.lefthalf.filled","speedometer","speaker.wave.2","keyboard","globe"]
+    private var resetSettingsRow: Int { Option.allCases.count + 2 }
+    private let optionIcons = ["arrow.up.left.and.arrow.down.right","macwindow","circle.lefthalf.filled","speedometer","speaker.wave.2","keyboard","globe","tv"]
 
     var body: some View {
         ZStack {
@@ -311,7 +312,7 @@ struct Console: View {
                             let i = option.rawValue + 2
                             ActionRow(symbol: optionIcons[option.rawValue], title: language.text(option.title), detail: language.text(option.choices[optionValue(option)]), active: focused(i)) { adjust(option, by: 1) }.id(i)
                         }
-                        ActionRow(symbol: "arrow.counterclockwise", title: personal ? language.text("Вернуть общие настройки") : language.text("Вернуть исходные настройки"), active: focused(9)) { reset() }.id(9)
+                        ActionRow(symbol: "arrow.counterclockwise", title: personal ? language.text("Вернуть общие настройки") : language.text("Вернуть исходные настройки"), active: focused(resetSettingsRow)) { reset() }.id(resetSettingsRow)
                     }.padding(.vertical, 2)
                 }.onChange(of: row) { _, n in reader.scrollTo(n) }
             }
@@ -505,7 +506,7 @@ struct Console: View {
             }
             return
         }
-        let maxRow = page == .settings ? 9 : page == .pads ? 3 : buildReportRow - (build.lastReport == nil ? 1 : 0)
+        let maxRow = page == .settings ? resetSettingsRow : page == .pads ? 3 : buildReportRow - (build.lastReport == nil ? 1 : 0)
         if cmd == .up || cmd == .down { row = max(0, min(maxRow, row + (cmd == .up ? -1 : 1))); return }
         if page == .settings && [.left,.right,.accept].contains(cmd) {
             if row == 0 { language = language.other }

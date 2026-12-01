@@ -33,8 +33,22 @@ struct GameMain {
             env["PS3TOAPPLE_FRAME_FILE"] = dir.appendingPathComponent("first-frame").path
             let console = CommandLine.arguments.contains("--console")
             let build = try JSONSerialization.jsonObject(with: Data(contentsOf: resources.appendingPathComponent("Build.json"))) as? [String: Any]
+            if build?["infamous_runtime"] as? Bool == true {
+                if env["PS3TOAPPLE_METAL_BATCH_RECORDS"] == nil { env["PS3TOAPPLE_METAL_BATCH_RECORDS"] = "2048" }
+                for key in ["SPU_MFC_LOOKUP_CACHE", "PS3RECOMP_GCM_SPU_PUT_KICK", "PS3RECOMP_GCM_PPU_PUT_KICK",
+                            "PS3TOAPPLE_INTERACTIVE_RSX", "PS3TOAPPLE_METAL_MESH_CACHE"] where env[key] == nil {
+                    env[key] = "1"
+                }
+            }
             record.buildStamp = build?["builtAt"] as? String
             let textGame = build?["textConsole"] as? Bool == true
+            if !textGame, env["PS3RECOMP_MSL_CACHE"] == nil,
+               let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first {
+                let shaders = caches.appendingPathComponent(id).appendingPathComponent("MetalShaders")
+                if (try? fm.createDirectory(at: shaders, withIntermediateDirectories: true)) != nil {
+                    env["PS3RECOMP_MSL_CACHE"] = shaders.path
+                }
+            }
             let screen = dir.appendingPathComponent("screen.txt")
             let input = Pipe()
             if textGame {

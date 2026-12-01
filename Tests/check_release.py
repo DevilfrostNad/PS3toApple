@@ -1,4 +1,5 @@
 """Integration check. Pass a packaged PS3toApple.app; all saves stay in a temp home."""
+import hashlib
 import json
 import os
 import shutil
@@ -13,11 +14,44 @@ SRC = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(SRC))
 from preflight import check_space
 
+def verify_policy_calls(resources, base):
+    tools = resources / 'SDK/tools'
+    sys.path.insert(0, str(tools))
+    from wrap_spu_elf import wrap
+    from spu_elf import fnv1a64
+    # brasl $79,0x3fec0; bi $0; nop; bi $0. The interrupt entry at
+    # 0xa08 is only reachable by vector. The generated callee has no ELF bytes.
+    callee = 0x3fec0
+    code = struct.pack('>4I', (0x62 << 23) | ((callee >> 2) << 7) | 79,
+                       0x35000000, 0x40200000, 0x35000000)
+    elf = base / 'test-policy.elf'
+    image = wrap(code, base=0xa00)
+    elf.write_bytes(image)
+    name = 'spu_' + hashlib.sha256(image).hexdigest()
+    lifted = base / 'test-policy'
+    command = [sys.executable, '-B', tools / 'build_spu_workloads.py', '--input', elf,
+               '--lifted', lifted, '--out', lifted / 'registry.c', '--extra-funcs', name + '=0xa08']
+    for target, ok in [(None, False), (0xa08, False), (0x3fe00, False), (callee, True)]:
+        args = ['--generated-call', f'{name}={target:#x}'] if target is not None else []
+        run = subprocess.run(command + args, capture_output=True, text=True, timeout=15,
+                             env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'))
+        assert (run.returncode == 0) == ok, (target, run.stdout, run.stderr)
+        assert (lifted / 'registry.c').exists() == ok
+    program, = json.loads((lifted / 'inventory.json').read_text())['programs']
+    assert program['status'] == 'registered' and program['runtime_generated_calls'] == [callee]
+    assert 0xa08 in {start for start, end in program['diagnostics']['functions']}
+    assert f'0x{fnv1a64(code):016X}ULL' in (lifted / 'registry.c').read_text()
+
 def verify(app):
     resources = app.resolve()/'Contents/Resources'
     cli = resources/'build.sh'
     with tempfile.TemporaryDirectory() as temp:
         base=Path(temp)
+        verify_policy_calls(resources, base)
+        queue_check = base / 'lfqueue-check'
+        subprocess.run(['xcrun', 'clang', '-Wl,-dead_strip', SRC / 'Tests/LFQueuePush.c',
+                        resources / 'SDK/libps3recomp_runtime.a', '-o', queue_check], check=True)
+        subprocess.run([queue_check], check=True, timeout=10)
         def inspect(path, ok):
             r=subprocess.run([cli,'--inspect',path],text=True,capture_output=True,timeout=10)
             assert (r.returncode==0)==ok,(r.stdout,r.stderr)
@@ -87,6 +121,18 @@ def verify(app):
         assert failure.returncode!=0
         record=json.loads((latest.parent/'Runs'/json.loads(latest.read_text())/'run.json').read_text())
         assert record['exitCode']==failure.returncode and not record['signal'],(record,failure.returncode, failure.stderr)
+        # Inspect the environment delivered by the real standalone launcher.
+        child = game/'Contents/MacOS/Game'
+        child.write_text('#!/bin/sh\nprintenv PS3RECOMP_MSL_CACHE\n')
+        metadata = game/'Contents/Resources/Build.json'
+        metadata.write_text(json.dumps({**meta, 'textConsole': False}))
+        env.pop('PS3RECOMP_MSL_CACHE', None)
+        launch = [game/'Contents/MacOS/Launch', '--console']
+        default = Path(subprocess.check_output(launch, env=env, text=True, timeout=10).strip())
+        expected = base/'Library/Caches'/latest.parent.name/'MetalShaders'
+        assert default.resolve() == expected.resolve() and default.is_dir()
+        disabled = subprocess.check_output(launch, env={**env, 'PS3RECOMP_MSL_CACHE': ''}, text=True, timeout=10)
+        assert disabled == '\n'
     print('PASS: metadata, invalid files, space check, export, progress, resume, game completion and failed run report.')
 
 if __name__=='__main__':

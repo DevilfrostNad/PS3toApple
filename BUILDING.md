@@ -33,6 +33,10 @@ builder="./build/PS3toApple.app/Contents/Resources/build.sh"
 
 The first command prints input metadata as JSON. The second runs the same exporter as **Собрать приложение…** in the UI. Keep the output outside the source game folder and choose a new app name.
 
+To compare the experimental ARM64 integer-to-float conversions in recompiled SPU jobs, export a second copy with `PS3TOAPPLE_SPU_NEON_CONVERT=1 "$builder" "/path/to/PS3_GAME" "/path/to/Conversion Test.app"`. The game's `Contents/Resources/Build.json` records this choice under `spu_neon_convert`. Normal exports use the scalar conversions.
+
+Graphical exports cache translated Metal shader source under `~/Library/Caches/<game bundle ID>/MetalShaders`. To measure a cold launch, run `Contents/MacOS/Launch` with `PS3RECOMP_MSL_CACHE` set to an empty temporary directory. Reuse that directory for the warm launch. An empty environment value disables disk caching. Measure gameplay separately once both runs reach the same scene.
+
 ## Source layout
 
 - `PS3toApple.swift`, `ConsoleViews.swift`, `Controllers.swift` and `Library.swift` implement the library and launcher UI.

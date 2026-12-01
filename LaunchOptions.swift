@@ -1,7 +1,7 @@
 import Foundation
 
 enum Option: Int, CaseIterable {
-    case fullscreen, size, aa, fps, sound, keyboard, language
+    case fullscreen, size, aa, fps, sound, keyboard, language, videoMode
 
     var title: String {
         switch self {
@@ -11,12 +11,14 @@ enum Option: Int, CaseIterable {
         case .fps: return "Счётчик FPS"
         case .sound: return "Звук игры"
         case .keyboard: return "Клавиатура вместо геймпада"
+        case .videoMode: return "Видеорежим PS3"
         case .language: return "Язык системы PS3"
         }
     }
     var choices: [String] {
         switch self {
         case .size: return ["По игре", "960 × 540", "1280 × 720", "1920 × 1080"]
+        case .videoMode: return ["По игре", "480p (16:9)"]
         case .aa: return ["Выкл.", "FXAA", "SMAA"]
         case .language: return ["Как на Mac", "Русский", "English", "日本語", "Français", "Deutsch"]
         default: return ["Выкл.", "Вкл."]
@@ -30,6 +32,7 @@ enum Option: Int, CaseIterable {
         case .fps: return "fps"
         case .sound: return "sound"
         case .keyboard: return "keyboard"
+        case .videoMode: return "videoMode"
         case .language: return "language"
         }
     }
@@ -68,6 +71,7 @@ struct LaunchOptions {
         func v(_ o: Option) -> Int { value(o, game: game) }
         var env = ["PS3RECOMP_FULLSCREEN": String(v(.fullscreen)), "PS3RECOMP_METAL_FPS": String(v(.fps)),
                    "PS3_AA": ["off","fxaa","smaa"][v(.aa)]]
+        if v(.videoMode) == 1 { env["PS3TOAPPLE_VIDEO_MODE"] = "480p" }
         if v(.size) > 0 { env["PS3RECOMP_METAL_WINDOW"] = ["","960x540","1280x720","1920x1080"][v(.size)] }
         if v(.keyboard) == 0 { env["PAD_NO_KEYBOARD"] = "1" }
         if v(.sound) == 0 { env["PS3_NO_AUDIO"] = "1" }

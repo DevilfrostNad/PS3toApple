@@ -2,7 +2,7 @@ import Foundation
 
 @main
 struct InterfaceLanguageCheck {
-    static func main() {
+    static func main() throws {
         let defaults = UserDefaults.standard
         let key = InterfaceLanguage.preference
         if CommandLine.arguments.last == "reopen" {
@@ -32,6 +32,13 @@ struct InterfaceLanguageCheck {
         precondition(english.range(of: #"[А-Яа-яЁё]"#, options: .regularExpression) == nil)
         precondition(report.text(in: .russian).contains("Скомпилировано файлов: 2 из 5"))
         precondition(LaunchOptions.environment(for: nil)["PS3_LANG"] == nil)
+        precondition(InterfaceLanguage.english.text(Option.videoMode.title) == "PS3 video mode")
+        precondition(LaunchOptions.environment(for: nil)["PS3TOAPPLE_VIDEO_MODE"] == nil)
+        try LaunchOptions.set(.videoMode, 1, game: "video-mode-fixture")
+        precondition(LaunchOptions.environment(for: "video-mode-fixture")["PS3TOAPPLE_VIDEO_MODE"] == "480p")
+        try LaunchOptions.reset(game: "video-mode-fixture")
+        precondition(LaunchOptions.environment(for: "video-mode-fixture")["PS3TOAPPLE_VIDEO_MODE"] == nil)
+
         defaults.synchronize()
     }
 }

@@ -1,5 +1,6 @@
 """Build a self-contained macOS title from an owned PS3 PPU ELF or disc tree."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import hashlib
 import json
@@ -18,9 +19,10 @@ import tempfile
 RES = Path(__file__).resolve().parent
 SDK = RES / "SDK"
 TOOLS = SDK / "tools"
-sys.path.insert(0, str(RES))
+sys.path[:0] = [str(RES), str(TOOLS)]
 from disc_self import decrypt_disc
 from preflight import locate, inspect_boot, inspect_source, inspect_details
+from wws_jobs import build_wws_jobs
 
 TARGET = ["-arch", "arm64", "-mmacosx-version-min=14.0"]
 
@@ -61,7 +63,6 @@ def copy_disc(source, target):
 def named_descriptors(elf, functions):
     # PSL1GHT may put its boot descriptor in .rodata. Walking that section as
     # a function table lifts textures and strings. Prefer the actual .opd.
-    sys.path.insert(0, str(TOOLS))
     from elf_parser import ELFFile
     image = ELFFile(str(elf))
     image.load()
@@ -88,6 +89,34 @@ def named_descriptors(elf, functions):
                 records[a]["end"] = hex(min(b, int(records[a]["end"], 16)))
             functions.write_text(json.dumps([records[k] for k in starts]))
     return ["--code-end", hex(max(end for _, end in code))] if code else []
+
+
+def policy_module_args(elf, segments, work):
+    # inFamous BCES00609 01.00 passes this raw module to cellSpursAddWorkload.
+    # Use only file-backed guest bytes matching the complete reviewed module.
+    address, size = 0x0069CD80, 11648
+    expected = "2fedf78bc38dd708d5e950c220baec9e987db677cf776614fc4bdf5e289d1b56"
+    for segment in segments:
+        offset = address - int(segment["vaddr"], 16)
+        if offset < 0 or offset + size > int(segment["filesz"], 16):
+            continue
+        with elf.open("rb") as stream:
+            stream.seek(int(segment["file_offset"], 16) + offset)
+            raw = stream.read(size)
+        if hashlib.sha256(raw).hexdigest() != expected:
+            continue
+        # SPURS loads a policy at LS 0xA00. The ELF wrapper lets the normal
+        # pipeline register the original raw bytes by its PT_LOAD fingerprint.
+        from wrap_spu_elf import wrap
+        image = wrap(raw, base=0xA00, entry=0xA00)
+        path = work / "wws_policy.elf"
+        path.write_bytes(image)
+        name = "spu_" + hashlib.sha256(image).hexdigest()
+        # The PM installs the interrupt vector and emits a save/restore routine
+        # in high local store. The runtime already dispatches generated LS code.
+        return ["--input", path, "--extra-funcs", name + "=0xA2C",
+                "--generated-call", name + "=0x3FEC0"]
+    return []
 
 
 def compile_title(elf, work, binary, stage):
@@ -118,12 +147,15 @@ def compile_title(elf, work, binary, stage):
 
     stage("Поиск и перевод встроенных программ SPU")
     spu = work / "spu"
-    tool("build_spu_workloads", "--input", elf, "--lifted", spu, "--out", spu / "spu_workloads.c", "--constructor")
+    tool("build_spu_workloads", "--input", elf, *policy_module_args(elf, segments, work),
+         "--lifted", spu, "--out", spu / "spu_workloads.c", "--constructor")
     inventory = json.loads((spu / "inventory.json").read_text())
     if not inventory["complete"]:
         raise ValueError("Не все обнаруженные программы SPU удалось перевести.")
     sources = sorted(spu.glob("*/spu_recomp.c"))
     spu_units = [*sources, spu / "spu_workloads.c", SDK / "runtime/spu/spu_dispatch_mt.c"] if sources else []
+    job_units = build_wws_jobs(elf, work / "wws_jobs")
+    spu_units.extend(job_units)
     total = len(ppu) + len(spu_units)
     objects = []
 
@@ -138,19 +170,29 @@ def compile_title(elf, work, binary, stage):
             "-ffp-contract=off", "-I", SDK / "runtime/ppu", "-c", path, "-o", obj)
         objects.append(obj)
         progress()
-    if sources:
-        for i, path in enumerate(spu_units):
+    neon_convert = bool(spu_units) and os.environ.get("PS3TOAPPLE_SPU_NEON_CONVERT") == "1"
+    if spu_units:
+        conversion_flags = ["-DPS3TOAPPLE_SPU_NEON_CONVERT=1"] if neon_convert else []
+
+        def compile_spu(unit):
+            i, path = unit
             obj = work / f"spu-{i}.o"
             run("/usr/bin/xcrun", "clang", *TARGET, "-std=c17", "-O2", "-fwrapv", "-fno-strict-aliasing",
-                "-ffp-contract=off", "-DSPU_USE_DISPATCH_MT", "-I", SDK / "runtime/spu", "-c", path, "-o", obj)
-            objects.append(obj)
-            progress()
+                "-ffp-contract=off", "-DSPU_USE_DISPATCH_MT", *conversion_flags, "-I", SDK / "runtime/spu", "-c", path, "-o", obj)
+            return obj
+
+        with ThreadPoolExecutor(max_workers=min(2, os.cpu_count() or 1)) as workers:
+            for obj in workers.map(compile_spu, enumerate(spu_units)):
+                objects.append(obj)
+                progress()
     stage("Компоновка приложения")
     flags = json.loads((SDK / "link.json").read_text())
     flags = [SDK / flag if flag.endswith(".a") else flag for flag in flags]
     run("/usr/bin/xcrun", "clang++", *TARGET, *objects, *sorted((SDK / "objects").glob("*.o")),
         SDK / "libps3recomp_runtime.a", SDK / "libSDL2.a", *flags, "-o", binary)
-    return dict(compiledFiles=total, entry=hex(entry), spu_programs=len(sources), untranslated_ppu_instructions=translation_gaps)
+    return dict(compiledFiles=total, entry=hex(entry), spu_programs=len(sources),
+                wws_jobs=max(0, len(job_units) - 1), infamous_runtime=bool(job_units),
+                spu_neon_convert=neon_convert, untranslated_ppu_instructions=translation_gaps)
 
 
 def publish(app, dest):
@@ -215,7 +257,7 @@ def build(source, dest):
         with (app / "Contents/Info.plist").open("wb") as stream:
             plistlib.dump(dict(CFBundleName=dest.stem, CFBundleExecutable="Launch", CFBundlePackageType="APPL",
                             CFBundleIdentifier="local.ps3toapple.g" + digest.hexdigest()[:24], LSMinimumSystemVersion="14.0",
-                            CFBundleVersion="7", CFBundleShortVersionString="0.4.2", NSHighResolutionCapable=True), stream)
+                            CFBundleVersion="17", CFBundleShortVersionString="0.4.12", NSHighResolutionCapable=True), stream)
         from datetime import datetime, timezone
         from hashlib import sha256
         sample = RES / "Signal/PS3_GAME/USRDIR/EBOOT.ELF"
