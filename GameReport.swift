@@ -15,6 +15,9 @@ struct GameReport {
         let modules = meta["modules"] as? [String: [String]]
         var summary = TestReport(serial: meta["serial"] as? String, version: meta["version"] as? String,
                                  prxCount: modules?["prx"]?.count, spuCount: modules?["spu"]?.count)
+        if let stages = meta["buildStages"] as? [String] {
+            summary.stages = stages.filter(TestReport.buildStages.contains)
+        }
         if let count = meta["compiledFiles"] as? Int {
             summary.counter = FileCounter("◇ \(count)/\(count)")
         }

@@ -60,6 +60,8 @@ def verify(app):
         game=base/'Тест сохранений.app'
         build = subprocess.run([cli,source,game],check=True,capture_output=True,text=True,timeout=60)
         meta = json.loads((game/'Contents/Resources/Build.json').read_text())
+        assert meta['buildStages'][0] == "Проверка файлов игры"
+        assert "Компоновка приложения" in meta['buildStages']
         count = meta['compiledFiles']
         assert count > 0
         progress = [line for line in build.stdout.splitlines() if line.startswith('◇ ')]

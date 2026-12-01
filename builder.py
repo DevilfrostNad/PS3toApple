@@ -92,7 +92,7 @@ def named_descriptors(elf, functions):
     return ["--code-end", hex(max(end for _, end in code))] if code else []
 
 
-def compile_title(elf, work, binary):
+def compile_title(elf, work, binary, stage):
     stage("Анализ кода PowerPC")
     meta = work / "meta"
     lift = work / "lift"
@@ -177,7 +177,13 @@ def build_demo(dest):
 
 
 def build(source, dest):
-    stage("Проверка файлов игры")
+    stages = []
+
+    def build_stage(message):
+        stages.append(message)
+        stage(message)
+
+    build_stage("Проверка файлов игры")
     source, dest = source.resolve(), dest.parent.resolve() / dest.name
     if dest.suffix.lower() != ".app" or not dest.stem.strip():
         raise ValueError("Выберите имя с расширением .app.")
@@ -196,10 +202,10 @@ def build(source, dest):
         mac.mkdir(parents=True)
         disc.mkdir(parents=True)
         elf = resources / "Boot.elf"
-        stage("Подготовка исполняемого файла PS3")
+        build_stage("Подготовка исполняемого файла PS3")
         prepare_elf(boot, elf)
-        report = compile_title(elf, work, mac / "Game")
-        stage("Упаковка приложения и файлов игры")
+        report = compile_title(elf, work, mac / "Game", build_stage)
+        build_stage("Упаковка приложения и файлов игры")
         if game:
             copy_disc(game, disc / "PS3_GAME")
         shutil.copy2(RES / "GameMain", mac / "Launch")
@@ -216,14 +222,14 @@ def build(source, dest):
         from hashlib import sha256
         sample = RES / "Signal/PS3_GAME/USRDIR/EBOOT.ELF"
         text_game = sample.is_file() and digest.digest() == sha256(sample.read_bytes()).digest()
-        (resources / "Build.json").write_text(json.dumps({**report, **info, "builtAt": datetime.now(timezone.utc).isoformat(),
+        (resources / "Build.json").write_text(json.dumps({**report, **info, "buildStages": stages, "builtAt": datetime.now(timezone.utc).isoformat(),
             "textConsole": text_game, "elf_sha256": digest.hexdigest()}, indent=2))
-        stage("Подпись и проверка приложения")
+        build_stage("Подпись и проверка приложения")
         run("/usr/bin/codesign", "--force", "--sign", "-", mac / "Game")
         run("/usr/bin/codesign", "--force", "--sign", "-", app)
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", app)
         if source == (RES / "Sample.elf").resolve():
-            stage("Проверка результата вычисления тестовой программы")
+            build_stage("Проверка результата вычисления тестовой программы")
             env = dict(os.environ, PS3RECOMP_METAL_HEADLESS="1")
             # Exercise the native game executable and ELF from the final bundle.
             result = subprocess.run([mac / "Game", elf], capture_output=True, env=env, timeout=30, cwd=work)
@@ -233,7 +239,7 @@ def build(source, dest):
         # Sign on local temporary storage. File providers may stamp FinderInfo
         # on bundles while codesign is reading them. Stage atomically on the
         # chosen volume only after verification, preserving the signed bytes.
-        stage("Сохранение приложения")
+        build_stage("Сохранение приложения")
         with tempfile.TemporaryDirectory(prefix=".ps3toapple-", dir=dest.parent) as transfer:
             staged = Path(transfer) / "bundle"
             try:
