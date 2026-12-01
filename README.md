@@ -37,6 +37,8 @@ Use the D-pad or left stick to navigate, × to select, ○ to go back and L1/R1 
 
 Set display, antialiasing, audio, keyboard input and PS3 system language globally or per game. For a 0.3 export, open **… → Отчёт запуска** to see the last launch time, first graphics frame or text screen, exit result and log. You can mark gameplay as tested after playing it yourself.
 
+Version 0.4 lists additional PRX modules and standalone SPU programs in the build screen. During export, the screen shows the stage, elapsed time and number of compiled files. After a failed build or a game launch, choose **Сохранить отчёт о тесте…** to preview a text report and save it locally.
+
 ## Project
 
 The SwiftUI launcher and packaging tools use **ps3recomp** for static recompilation and runtime support. SDL2 handles game input. glslang and SPIRV-Cross are part of the shader toolchain. NX2Apple inspired the launcher workflow and the layout of this project page. [ps3recomp](https://github.com/sp00nznet/ps3recomp) · [NX2Apple](https://github.com/LNPANDY/NX2Apple)

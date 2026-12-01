@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4
+
+- Inspect additional PRX modules and standalone SPU executables before starting a build.
+- Track the current stage, elapsed time and the number of compiled files.
+- Preview and save a text report after a failed build or a game launch. Reports include structured diagnostics and selected runtime events.
+
 ## 0.3
 
 - Inspect a disc folder, ELF or debug fSELF before compiling. The launcher shows available metadata and a build-space estimate.

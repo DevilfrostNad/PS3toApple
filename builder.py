@@ -19,7 +19,7 @@ RES = Path(__file__).resolve().parent
 SDK = RES / "SDK"
 TOOLS = SDK / "tools"
 sys.path.insert(0, str(RES))
-from preflight import locate, inspect_boot, inspect_source
+from preflight import locate, inspect_boot, inspect_source, inspect_details
 
 TARGET = ["-arch", "arm64", "-mmacosx-version-min=14.0"]
 
@@ -125,24 +125,34 @@ def compile_title(elf, work, binary):
     if not inventory["complete"]:
         raise ValueError("Не все обнаруженные программы SPU удалось перевести.")
     sources = sorted(spu.glob("*/spu_recomp.c"))
+    spu_units = [*sources, spu / "spu_workloads.c", SDK / "runtime/spu/spu_dispatch_mt.c"] if sources else []
+    total = len(ppu) + len(spu_units)
     objects = []
+
+    def progress():
+        print(f"◇ {len(objects)}/{total}", flush=True)
+
     stage("Компиляция для Apple Silicon")
+    progress()
     for i, path in enumerate(ppu):
         obj = work / f"ppu-{i}.o"
         run("/usr/bin/xcrun", "clang++", *TARGET, "-std=c++20", "-O1", "-w", "-fwrapv", "-fno-strict-aliasing",
             "-ffp-contract=off", "-I", SDK / "runtime/ppu", "-c", path, "-o", obj)
         objects.append(obj)
+        progress()
     if sources:
-        for i, path in enumerate([*sources, spu / "spu_workloads.c", SDK / "runtime/spu/spu_dispatch_mt.c"]):
+        for i, path in enumerate(spu_units):
             obj = work / f"spu-{i}.o"
             run("/usr/bin/xcrun", "clang", *TARGET, "-std=c17", "-O2", "-fwrapv", "-fno-strict-aliasing",
                 "-ffp-contract=off", "-DSPU_USE_DISPATCH_MT", "-I", SDK / "runtime/spu", "-c", path, "-o", obj)
             objects.append(obj)
+            progress()
+    stage("Компоновка приложения")
     flags = json.loads((SDK / "link.json").read_text())
     flags = [SDK / flag if flag.endswith(".a") else flag for flag in flags]
     run("/usr/bin/xcrun", "clang++", *TARGET, *objects, *sorted((SDK / "objects").glob("*.o")),
         SDK / "libps3recomp_runtime.a", SDK / "libSDL2.a", *flags, "-o", binary)
-    return dict(entry=hex(entry), spu_programs=len(sources), untranslated_ppu_instructions=translation_gaps)
+    return dict(compiledFiles=total, entry=hex(entry), spu_programs=len(sources), untranslated_ppu_instructions=translation_gaps)
 
 
 def publish(app, dest):
@@ -167,6 +177,7 @@ def build_demo(dest):
 
 
 def build(source, dest):
+    stage("Проверка файлов игры")
     source, dest = source.resolve(), dest.parent.resolve() / dest.name
     if dest.suffix.lower() != ".app" or not dest.stem.strip():
         raise ValueError("Выберите имя с расширением .app.")
@@ -200,13 +211,14 @@ def build(source, dest):
         with (app / "Contents/Info.plist").open("wb") as stream:
             plistlib.dump(dict(CFBundleName=dest.stem, CFBundleExecutable="Launch", CFBundlePackageType="APPL",
                             CFBundleIdentifier="local.ps3toapple.g" + digest.hexdigest()[:24], LSMinimumSystemVersion="14.0",
-                            CFBundleVersion="4", CFBundleShortVersionString="0.3", NSHighResolutionCapable=True), stream)
+                            CFBundleVersion="5", CFBundleShortVersionString="0.4", NSHighResolutionCapable=True), stream)
         from datetime import datetime, timezone
         from hashlib import sha256
         sample = RES / "Signal/PS3_GAME/USRDIR/EBOOT.ELF"
         text_game = sample.is_file() and digest.digest() == sha256(sample.read_bytes()).digest()
         (resources / "Build.json").write_text(json.dumps({**report, **info, "builtAt": datetime.now(timezone.utc).isoformat(),
             "textConsole": text_game, "elf_sha256": digest.hexdigest()}, indent=2))
+        stage("Подпись и проверка приложения")
         run("/usr/bin/codesign", "--force", "--sign", "-", mac / "Game")
         run("/usr/bin/codesign", "--force", "--sign", "-", app)
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", app)
@@ -221,6 +233,7 @@ def build(source, dest):
         # Sign on local temporary storage. File providers may stamp FinderInfo
         # on bundles while codesign is reading them. Stage atomically on the
         # chosen volume only after verification, preserving the signed bytes.
+        stage("Сохранение приложения")
         with tempfile.TemporaryDirectory(prefix=".ps3toapple-", dir=dest.parent) as transfer:
             staged = Path(transfer) / "bundle"
             try:
@@ -241,13 +254,17 @@ if __name__ == "__main__":
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, cancel)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inspect", action="store_true")
+    inspection = parser.add_mutually_exclusive_group()
+    inspection.add_argument("--inspect", action="store_true")
+    inspection.add_argument("--inspect-details", action="store_true")
     parser.add_argument("--basic-water", action="store_true")
     parser.add_argument("source", type=Path, nargs="?")
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
     try:
-        if args.inspect and args.source is None and not args.basic_water:
+        if args.inspect_details and args.source is None and not args.basic_water:
+            print(json.dumps(inspect_details(args.destination.resolve()), ensure_ascii=False))
+        elif args.inspect and args.source is None and not args.basic_water:
             print(json.dumps(inspect_source(args.destination.resolve()), ensure_ascii=False))
         elif args.basic_water and args.source is None and not args.inspect:
             build_demo(args.destination)

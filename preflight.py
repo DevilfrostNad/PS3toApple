@@ -91,38 +91,82 @@ def metadata(path):
             result[key] = raw[values+off:values+off+length].split(b"\0")[0].decode("utf-8","replace").strip()
     return result
 
-def disc_bytes(root):
+def module_kind(path):
+    if path.suffix.lower() in (".prx", ".sprx"):
+        return "prx"
+    with path.open("rb") as stream:
+        header = stream.read(64)
+        if len(header) >= 56 and header.startswith(b"SCE\0"):
+            offset = struct.unpack_from(">Q", header, 48)[0]
+            if offset > os.fstat(stream.fileno()).st_size - 20:
+                return None
+            stream.seek(offset)
+            header = stream.read(20)
+    if len(header) >= 20 and header[:4] == b"\x7fELF" and header[5] in (1, 2):
+        kind, machine = struct.unpack_from(">HH" if header[5] == 2 else "<HH", header, 16)
+        if machine == 23 and kind in (2, 3):
+            return "spu"
+        if machine == 21 and kind == 0xffa4:
+            return "prx"
+    return None
+
+
+def disc_inventory(root, boot):
+    modules = {"prx": [], "spu": []}
     total = 0
     def fail(e):
         raise e
     for directory, folders, files in os.walk(root,onerror=fail):
         for name in folders+files:
-            st = (Path(directory)/name).lstat()
+            path = Path(directory) / name
+            st = path.lstat()
             if stat.S_ISREG(st.st_mode):
                 total += st.st_size
+                if path != boot:
+                    kind = module_kind(path)
+                    if kind:
+                        modules[kind].append(path.relative_to(root).as_posix())
             elif not stat.S_ISDIR(st.st_mode):
                 raise ValueError(f"В папке игры есть ссылка или специальный файл: {name}")
-    return total
+    return total, {kind: sorted(paths) for kind, paths in modules.items()}
 
 def check_space(folder, required):
     free = shutil.disk_usage(folder).free
     if free < required:
         raise ValueError(f"Недостаточно места на томе «{folder}». Оценка для сборки — {(required+MIB-1)//MIB} МБ, свободно {free//MIB} МБ.")
 
+def inspect_details(source, dest=None):
+    game = source if source.is_dir() else (source.parent.parent if source.parent.name.upper() == "USRDIR" else None)
+    if game and (game / "PS3_GAME").is_dir():
+        game = game / "PS3_GAME"
+    fields = metadata(game / "PARAM.SFO") if game else {}
+    fallback = game.parent.name if game and game.name.upper() == "PS3_GAME" else (game.name if game else source.stem)
+    info = dict(title=fields.get("TITLE") or fallback, version=fields.get("APP_VER") or fields.get("VERSION"),
+                serial=fields.get("TITLE_ID"), modules=None, format=None, estimatedBytes=None)
+    try:
+        boot, _ = locate(source)
+        copied = 0
+        if game:
+            copied, info["modules"] = disc_inventory(game, boot)
+        kind, length = inspect_boot(boot)
+        info["format"] = kind
+        output = copied + length + 24*MIB
+        scratch = 64*MIB + length*12 + output
+        info["estimatedBytes"] = scratch
+        temp = Path(tempfile.gettempdir())
+        check_space(temp, scratch)
+        if dest is not None and temp.stat().st_dev != dest.parent.stat().st_dev:
+            check_space(dest.parent, output)
+        probe = subprocess.run(["/usr/bin/xcrun", "--find", "clang++"], capture_output=True)
+        if probe.returncode:
+            raise ValueError("Для сборки установите Xcode или Command Line Tools для Xcode.")
+    except (OSError, ValueError, struct.error) as error:
+        info["issue"] = str(error)
+    return info
+
+
 def inspect_source(source, dest=None):
-    boot, game = locate(source)
-    kind, length = inspect_boot(boot)
-    fields = metadata(game/"PARAM.SFO") if game else {}
-    copied = disc_bytes(game) if game else 0
-    output = copied + length + 24*MIB
-    scratch = 64*MIB + length*12 + output
-    temp = Path(tempfile.gettempdir())
-    check_space(temp,scratch)
-    if dest is not None and temp.stat().st_dev != dest.parent.stat().st_dev:
-        check_space(dest.parent,output)
-    probe = subprocess.run(["/usr/bin/xcrun","--find","clang++"],capture_output=True)
-    if probe.returncode:
-        raise ValueError("Для сборки установите Xcode или Command Line Tools для Xcode.")
-    fallback = game.parent.name if game and game.name.upper()=="PS3_GAME" else (game.name if game else boot.stem)
-    return dict(title=fields.get("TITLE") or fallback, version=fields.get("APP_VER") or fields.get("VERSION"),
-                serial=fields.get("TITLE_ID"), format=kind, estimatedBytes=scratch)
+    info = inspect_details(source, dest)
+    if "issue" in info:
+        raise ValueError(info["issue"])
+    return info

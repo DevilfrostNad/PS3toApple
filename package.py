@@ -62,7 +62,7 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
     install_signal(r / "Signal/PS3_GAME")
     swift = ["xcrun", "swiftc", "-O", "-target", "arm64-apple-macos14.0"]
     subprocess.run([*swift, "-parse-as-library", HERE / "LaunchOptions.swift", HERE / "GameMain.swift", HERE / "TextGameWindow.swift", HERE / "RunRecord.swift", "-o", r / "GameMain"], check=True)
-    subprocess.run([*swift, "-parse-as-library", *[HERE / name for name in ("PS3toApple.swift", "ConsoleViews.swift", "BuildModel.swift", "Controllers.swift", "LaunchOptions.swift", "Library.swift", "GameReport.swift", "RunRecord.swift")], "-o", mac / "PS3toApple"], check=True)
+    subprocess.run([*swift, "-parse-as-library", *[HERE / name for name in ("PS3toApple.swift", "ConsoleViews.swift", "BuildModel.swift", "Controllers.swift", "LaunchOptions.swift", "Library.swift", "GameReport.swift", "RunRecord.swift", "TestReport.swift")], "-o", mac / "PS3toApple"], check=True)
     with tempfile.TemporaryDirectory() as temp:
         icons = Path(temp) / "AppIcon.iconset"
         subprocess.run(["xcrun", "swift", HERE / "icon.swift", icons], check=True)
@@ -78,7 +78,7 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
     with (app / "Contents/Info.plist").open("wb") as stream:
         plistlib.dump(dict(CFBundleName="PS3toApple", CFBundleDisplayName="PS3toApple", CFBundleIconFile="AppIcon", CFBundleExecutable="PS3toApple",
                            CFBundleIdentifier="local.ps3toapple.builder", CFBundlePackageType="APPL",
-                           CFBundleShortVersionString="0.3", CFBundleVersion="4", LSMinimumSystemVersion="14.0",
+                           CFBundleShortVersionString="0.4", CFBundleVersion="5", LSMinimumSystemVersion="14.0",
                            CFBundleDevelopmentRegion="ru", NSHighResolutionCapable=True), stream)
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
 

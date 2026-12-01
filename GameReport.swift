@@ -4,6 +4,7 @@ struct GameReport {
     let details: [String]
     let log: URL?
     let canConfirm: Bool
+    private let buildSummary: TestReport
     let signature: String
 
     init(_ game: Game) {
@@ -11,6 +12,17 @@ struct GameReport {
         let buildURL = game.url.appendingPathComponent("Contents/Resources/Build.json")
         let data = try? Data(contentsOf: buildURL)
         let meta = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let modules = meta["modules"] as? [String: [String]]
+        var summary = TestReport(serial: meta["serial"] as? String, version: meta["version"] as? String,
+                                 prxCount: modules?["prx"]?.count, spuCount: modules?["spu"]?.count)
+        if let count = meta["compiledFiles"] as? Int {
+            summary.counter = FileCounter("◇ \(count)/\(count)")
+        }
+        if let version = Bundle(url: game.url)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+           version.range(of: #"^[0-9]+(?:\.[0-9]+){0,3}$"#, options: .regularExpression) != nil {
+            summary.diagnostics.append("Версия сборщика игры: " + version)
+        }
+        buildSummary = summary
         let stamp = (try? buildURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         let identity = (meta["builtAt"] as? String) ?? String(stamp?.timeIntervalSince1970 ?? 0)
         signature = game.bundleID + "." + identity
@@ -49,5 +61,19 @@ struct GameReport {
             }
         }
         details = rows
+    }
+
+    func testReport(attempt: TestReport? = nil, gameplayConfirmed: Bool) -> TestReport {
+        var summary = buildSummary
+        if let attempt {
+            summary.stages = attempt.stages
+            summary.diagnostics += attempt.diagnostics
+        }
+        summary.result = details.map { row in
+            row.hasPrefix("Ошибка запуска ·") ? "Ошибка запуска приложения." : row
+        }.joined(separator: "\n")
+        if gameplayConfirmed { summary.diagnostics.append("Игровой процесс проверен пользователем.") }
+        summary.diagnostics += TestReport.runtimeMessages(log)
+        return summary
     }
 }

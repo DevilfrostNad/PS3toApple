@@ -2,11 +2,18 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct ModuleInventory: Decodable {
+    let prx: [String]
+    let spu: [String]
+}
+
 struct SourceInfo: Decodable {
-    let title: String, version: String?, serial: String?, format: String, estimatedBytes: Int64
+    let title: String, version: String?, serial: String?, format: String?, estimatedBytes: Int64?
+    let modules: ModuleInventory?
+    let issue: String?
     var description: String {
         let id = [format, version.map { "Версия " + $0 } ?? "Версия не указана", serial].compactMap { $0 }.joined(separator: " · ")
-        return id + "\nОценка места для сборки · " + ByteCountFormatter.string(fromByteCount: estimatedBytes, countStyle: .file)
+        return id + (estimatedBytes.map { "\nОценка места для сборки · " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "")
     }
 }
 
@@ -20,12 +27,20 @@ final class BuildModel: ObservableObject {
     @Published var busy = false
     @Published private(set) var info: SourceInfo?
     @Published private(set) var checking = false
+    @Published private(set) var startedAt: Date?
+    @Published private(set) var counter: FileCounter?
+    @Published private(set) var lastReport: TestReport?
+    private var attempt = TestReport()
+    private var cancelled = false
     private var selection = UUID()
-    var ready: Bool { source != nil && !checking && (isDemo || info != nil) }
+    var ready: Bool { source != nil && !checking && (isDemo || (info != nil && info?.issue == nil)) }
     var signal: URL { Bundle.main.resourceURL!.appendingPathComponent("Signal/PS3_GAME", isDirectory: true) }
     var built: ((URL) -> Void)?
     private var worker: Process?
     init() {
+        if let data = UserDefaults.standard.data(forKey: "lastTestReport") {
+            lastReport = try? JSONDecoder().decode(TestReport.self, from: data)
+        }
         if let path = UserDefaults.standard.string(forKey: "lastBuildLog"), FileManager.default.fileExists(atPath: path) {
             logURL = URL(fileURLWithPath: path)
         }
@@ -44,6 +59,9 @@ final class BuildModel: ObservableObject {
         status = ""
         failed = false
         info = nil
+        lastReport = nil
+        logURL = nil
+        counter = nil
         checking = !isDemo
         guard checking else { return }
         status = "Проверяем файлы…"
@@ -53,7 +71,7 @@ final class BuildModel: ObservableObject {
                 Result {
                     let p = Process(), pipe = Pipe()
                     p.executableURL = URL(fileURLWithPath: "/bin/sh")
-                    p.arguments = [script.path, "--inspect", url.path]
+                    p.arguments = [script.path, "--inspect-details", url.path]
                     p.standardOutput = pipe; p.standardError = pipe
                     try p.run()
                     let data = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -69,10 +87,37 @@ final class BuildModel: ObservableObject {
             guard selection == token else { return }
             checking = false
             switch result {
-            case .success(let value): info = value; status = "Файлы готовы к сборке"
-            case .failure(let error): failed = true; status = error.localizedDescription
+            case .success(let value):
+                info = value
+                if let issue = value.issue { inspectionFailed(issue) }
+                else { status = "Файлы готовы к сборке" }
+            case .failure(let error): inspectionFailed(error.localizedDescription)
             }
         }
+    }
+
+    private func startReport() {
+        attempt = TestReport(serial: info?.serial, version: info?.version,
+                             prxCount: info?.modules?.prx.count, spuCount: info?.modules?.spu.count)
+        lastReport = nil
+        counter = nil
+    }
+
+    private func finishReport(_ result: String) {
+        attempt.result = result
+        lastReport = attempt
+        UserDefaults.standard.set(logURL?.path, forKey: "lastBuildLog")
+        if let data = try? JSONEncoder().encode(attempt) { UserDefaults.standard.set(data, forKey: "lastTestReport") }
+        startedAt = nil
+    }
+
+    private func inspectionFailed(_ message: String) {
+        failed = true
+        status = message
+        startReport()
+        attempt.record("◆ Проверка файлов игры")
+        attempt.record(message)
+        finishReport("Проверка файлов завершилась ошибкой.")
     }
 
     func choose() {
@@ -96,9 +141,18 @@ final class BuildModel: ObservableObject {
         panel.prompt = "Собрать"
         panel.message = "Сохраните приложение под новым именем."
         guard panel.runModal() == .OK, let target = panel.url else { return }
+        build(to: target)
+    }
+
+    func build(to target: URL) {
+        guard let source, ready, !busy else { return }
         output = nil
         failed = false
         busy = true
+        startReport()
+        logURL = nil
+        cancelled = false
+        startedAt = Date()
         status = "Подготовка к сборке…"
         do {
             let folder = try FileManager.default.url(for: .libraryDirectory, in: .userDomainMask,
@@ -124,7 +178,12 @@ final class BuildModel: ObservableObject {
                 do {
                     for try await line in pipe.fileHandleForReading.bytes.lines {
                         try writer.write(contentsOf: Data((line + "\n").utf8))
-                        if line.hasPrefix("◆ ") { status = String(line.dropFirst(2)) }
+                        attempt.record(line)
+                        if line.hasPrefix("◆ "), let stage = attempt.stages.last, !cancelled {
+                            status = stage
+                            counter = nil
+                        }
+                        if let progress = FileCounter(line), !cancelled { counter = progress }
                         if line.hasPrefix("Ошибка") { lastError = line }
                     }
                 } catch { lastError = error.localizedDescription }
@@ -134,8 +193,10 @@ final class BuildModel: ObservableObject {
                 busy = false
                 failed = process.terminationStatus != 0
                 if failed {
+                    finishReport(cancelled ? "Сборка отменена." : "Сборка завершилась ошибкой (код \(process.terminationStatus)).")
                     status = lastError.isEmpty ? "Сборка остановилась. Подробности в журнале." : lastError
                 } else {
+                    finishReport("Приложение собрано.")
                     output = target
                     if !isSample { built?(target) }
                     status = isSample ? "Тест пройден · 6 × 7 = 42" : "Сборка завершена. Совместимость проверяется при запуске игры."
@@ -145,12 +206,15 @@ final class BuildModel: ObservableObject {
             failed = true
             busy = false
             worker = nil
+            attempt.record(error.localizedDescription)
+            finishReport("Не удалось начать сборку.")
             status = error.localizedDescription
         }
     }
 
     func cancel() {
         guard let proc = worker, proc.isRunning else { return }
+        cancelled = true
         status = "Отмена сборки…"
         if kill(-proc.processIdentifier, SIGTERM) != 0 { proc.terminate() }
     }

@@ -15,6 +15,8 @@ struct Console: View {
     @State private var revision = 0
     @State private var monitor: Any?
     @State private var report: GameReport?
+    @State private var preview: String?
+    @State private var previewIndex = 0
     @State private var confirmed = false
     @State private var actionsOpen = false
     @State private var actionIndex = 0
@@ -28,7 +30,9 @@ struct Console: View {
         ZStack {
             GameBackdrop(image: game.artwork(background: true), home: page == .games)
             VStack(alignment: .leading, spacing: 0) {
-                if let report {
+                if let preview {
+                    previewPage(preview)
+                } else if let report {
                     reportPage(report)
                 } else if pads.testing {
                     inputTest
@@ -47,7 +51,7 @@ struct Console: View {
         .foregroundStyle(.white).preferredColorScheme(.dark).buttonStyle(ConsolePress())
         .frame(minWidth: 800, minHeight: 610)
         .dropDestination(for: URL.self) { urls, _ in
-            guard !pads.testing, report == nil, !build.busy, urls.count == 1, let url = urls.first, url.isFileURL else { return false }
+            guard !pads.testing, preview == nil, report == nil, !build.busy, urls.count == 1, let url = urls.first, url.isFileURL else { return false }
             actionsOpen = false
             if url.pathExtension.lowercased() == "app" { open(.games); library.add(url) }
             else { open(.build); build.select(url) }
@@ -186,33 +190,108 @@ struct Console: View {
         VStack(alignment: .leading, spacing: 0) {
             heading("Сборка игры", "Перетащите папку игры или ELF в окно либо нажмите «Файлы игры».")
             HStack(alignment: .top, spacing: 20) {
-                VStack(spacing: 8) {
-                    ActionRow(symbol: "folder", title: "Файлы игры", detail: "Выбрать…", active: focused(0)) { build.choose() }.disabled(build.busy)
-                    ActionRow(symbol: "airplane", title: "Basic Water", detail: "Демоигра", active: focused(1)) { build.select(build.demo) }.disabled(build.busy)
-                    ActionRow(symbol: "cpu", title: "Тестовый ELF", detail: "Без сети", active: focused(2)) { build.select(build.sample) }.disabled(build.busy)
-                    ActionRow(symbol: "antenna.radiowaves.left.and.right", title: "Сигнал", detail: "Игра с сохранениями", active: focused(3)) { build.select(build.signal) }.disabled(build.busy)
-                    ActionRow(symbol: build.busy ? "stop" : "hammer", title: build.busy ? "Отменить сборку" : "Собрать приложение…", active: focused(4)) { buildAction(4) }
-                        .disabled(!build.ready && !build.busy)
-                    if build.output != nil {
-                        ActionRow(symbol: "folder", title: "Показать результат", active: focused(5)) { buildAction(5) }
-                    }
-                    if build.logURL != nil {
-                        ActionRow(symbol: "text.alignleft", title: "Журнал сборки", active: focused(build.output == nil ? 5 : 6)) { if let url = build.logURL { NSWorkspace.shared.open(url) } }
-                    }
+                ScrollViewReader { reader in
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            ActionRow(symbol: "folder", title: "Файлы игры", detail: "Выбрать…", active: focused(0)) { build.choose() }.disabled(build.busy).id(0)
+                            ActionRow(symbol: "airplane", title: "Basic Water", detail: "Демоигра", active: focused(1)) { build.select(build.demo) }.disabled(build.busy).id(1)
+                            ActionRow(symbol: "cpu", title: "Тестовый ELF", detail: "Без сети", active: focused(2)) { build.select(build.sample) }.disabled(build.busy).id(2)
+                            ActionRow(symbol: "antenna.radiowaves.left.and.right", title: "Сигнал", detail: "Игра с сохранениями", active: focused(3)) { build.select(build.signal) }.disabled(build.busy).id(3)
+                            ActionRow(symbol: build.busy ? "stop" : "hammer", title: build.busy ? "Отменить сборку" : "Собрать приложение…", active: focused(4)) { buildAction(4) }
+                                .disabled(!build.ready && !build.busy).id(4)
+                            if build.output != nil {
+                                ActionRow(symbol: "folder", title: "Показать результат", active: focused(5)) { buildAction(5) }.id(5)
+                            }
+                            if build.logURL != nil {
+                                ActionRow(symbol: "text.alignleft", title: "Журнал сборки", active: focused(buildLogRow)) { if let url = build.logURL { NSWorkspace.shared.open(url) } }.id(buildLogRow)
+                            }
+                            if build.lastReport != nil {
+                                ActionRow(symbol: "square.and.arrow.down", title: "Сохранить отчёт о тесте…", active: focused(buildReportRow)) { previewBuildReport() }.id(buildReportRow)
+                            }
+                        }
+                    }.onChange(of: row) { _, value in reader.scrollTo(value) }
                 }.frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 14) {
-                    Image(systemName: build.busy ? "gearshape.2" : "opticaldisc").font(.system(size: 31, weight: .light)).foregroundStyle(frost)
-                    Text(build.isDemo ? "Basic Water" : build.isSample ? "Тестовая программа" : build.info?.title ?? build.source?.lastPathComponent ?? "Исходная игра")
-                        .font(.title3.weight(.medium))
-                    Text(build.isDemo ? "При сборке загрузится PS3-версия из релиза автора (6,5 МБ)." : build.info?.description ?? build.source?.path ?? "Подойдёт папка PS3_GAME с расшифрованным EBOOT.ELF или отдельный ELF.")
-                        .font(.callout).foregroundStyle(secondaryInk).lineLimit(5).truncationMode(.middle)
-                    if build.busy || build.checking { ProgressView().controlSize(.small) }
-                    if !build.status.isEmpty { Text(build.status).foregroundStyle(build.failed ? .orange : frost).font(.callout).textSelection(.enabled) }
-                }.padding(21).frame(width: 270, alignment: .leading)
-                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16)).focusEdge(false, radius: 16)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Image(systemName: build.busy ? "gearshape.2" : "opticaldisc").font(.system(size: 31, weight: .light)).foregroundStyle(frost)
+                        Text(build.isDemo ? "Basic Water" : build.isSample ? "Тестовая программа" : build.info?.title ?? build.source?.lastPathComponent ?? "Исходная игра")
+                            .font(.title3.weight(.medium))
+                        Text(build.isDemo ? "При сборке загрузится PS3-версия из релиза автора (6,5 МБ)." : build.info?.description ?? build.source?.path ?? "Подойдёт папка PS3_GAME с расшифрованным EBOOT.ELF или отдельный ELF.")
+                            .font(.callout).foregroundStyle(secondaryInk).lineLimit(5).truncationMode(.middle)
+                        if build.checking { ProgressView().controlSize(.small) }
+                        if build.busy, let start = build.startedAt {
+                            if let count = build.counter {
+                                ProgressView(value: Double(count.done), total: Double(count.total))
+                                Text(count.label).monospacedDigit()
+                            } else { ProgressView().controlSize(.small) }
+                            TimelineView(.periodic(from: start, by: 1)) { tick in
+                                let seconds = max(0, Int(tick.date.timeIntervalSince(start)))
+                                Text("Время сборки · " + Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond)))
+                                    .monospacedDigit().foregroundStyle(secondaryInk)
+                            }
+                        }
+                        if !build.status.isEmpty { Text(build.status).foregroundStyle(build.failed ? .orange : frost).font(.callout).textSelection(.enabled) }
+                        if let modules = build.info?.modules {
+                            Divider()
+                            Text("Состав игры").font(.headline)
+                            Text("Модули PRX: \(modules.prx.count) · Программы SPU: \(modules.spu.count)")
+                            if !modules.prx.isEmpty || !modules.spu.isEmpty {
+                                Text("Сборщик переводит основной EBOOT и встроенные программы SPU. Перечисленные файлы копируются как ресурсы и могут потребовать отдельного порта.")
+                                    .foregroundStyle(secondaryInk)
+                                moduleList("PRX", modules.prx)
+                                moduleList("SPU", modules.spu)
+                            }
+                        }
+                    }.font(.callout).padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16)).focusEdge(false, radius: 16)
+                }.frame(width: 295)
             }
-            Spacer()
         }
+    }
+
+    private func moduleList(_ label: String, _ paths: [String]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 4) {
+            ForEach(paths, id: \.self) { path in
+                Text(label + " · " + path).font(.caption.monospaced()).textSelection(.enabled)
+            }
+        }
+    }
+
+    private var buildLogRow: Int { build.output == nil ? 5 : 6 }
+    private var buildReportRow: Int { buildLogRow + (build.logURL == nil ? 0 : 1) }
+
+    private func previewBuildReport() {
+        guard let attempt = build.lastReport else { return }
+        if let app = build.output, let built = Game.read(app) {
+            let value = GameReport(built)
+            showPreview(value.testReport(attempt: attempt, gameplayConfirmed: UserDefaults.standard.bool(forKey: "verified." + value.signature)))
+        } else { showPreview(attempt) }
+    }
+
+    private func showPreview(_ value: TestReport) {
+        previewIndex = 0
+        preview = value.text
+    }
+
+    private func previewPage(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heading("Отчёт о тесте", "Проверьте содержимое перед сохранением в текстовый файл.")
+            ScrollView {
+                Text(verbatim: text).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(14)
+            }.background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            ActionRow(symbol: "square.and.arrow.down", title: "Сохранить как…", active: navigating && previewIndex == 0) { savePreview(text) }
+            ActionRow(symbol: "chevron.left", title: "Назад", active: navigating && previewIndex == 1) { preview = nil }
+        }
+    }
+
+    private func savePreview(_ text: String) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "PS3toApple-report.txt"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try text.write(to: url, atomically: true, encoding: .utf8); preview = nil }
+        catch { library.error = error.localizedDescription }
     }
 
     private var settingsPage: some View {
@@ -309,7 +388,8 @@ struct Console: View {
             Spacer()
             ActionRow(symbol: "doc.text", title: "Открыть журнал", active: focused(0)) { reportAction(0) }.disabled(value.log == nil)
             ActionRow(symbol: "checkmark.circle", title: confirmed ? "Снять отметку" : "Подтвердить, что я поиграл", active: focused(1)) { reportAction(1) }.disabled(!value.canConfirm && !confirmed)
-            ActionRow(symbol: "chevron.left", title: "Вернуться к игре", active: focused(2)) { reportAction(2) }
+            ActionRow(symbol: "square.and.arrow.down", title: "Сохранить отчёт о тесте…", active: focused(2)) { reportAction(2) }
+            ActionRow(symbol: "chevron.left", title: "Вернуться к игре", active: focused(3)) { reportAction(3) }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             report = GameReport(game)
@@ -326,6 +406,7 @@ struct Console: View {
             guard value.canConfirm || confirmed else { return }
             confirmed.toggle()
             UserDefaults.standard.set(confirmed, forKey: "verified." + value.signature)
+        case 2: showPreview(value.testReport(gameplayConfirmed: confirmed))
         default: report = nil; open(.games)
         }
     }
@@ -360,16 +441,28 @@ struct Console: View {
         case 3: build.select(build.signal)
         case 4: if build.busy { build.cancel() } else { build.save() }
         case 5 where build.output != nil: if let url = build.output { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-        default: if let url = build.logURL { NSWorkspace.shared.open(url) }
+        case buildReportRow where build.lastReport != nil: previewBuildReport()
+        case buildLogRow: if let url = build.logURL { NSWorkspace.shared.open(url) }
+        default: break
         }
     }
     private func navigate(_ cmd: Command) {
         guard !pads.testing else { return }
         navigating = true
+        if let preview {
+            switch cmd {
+            case .back: self.preview = nil
+            case .up: previewIndex = 0
+            case .down: previewIndex = 1
+            case .accept: if previewIndex == 0 { savePreview(preview) } else { self.preview = nil }
+            default: break
+            }
+            return
+        }
         if report != nil {
             switch cmd {
-            case .back: reportAction(2)
-            case .down: row = min(2, row + 1)
+            case .back: reportAction(3)
+            case .down: row = min(3, row + 1)
             case .up: row = max(0, row - 1)
             case .accept: reportAction(row)
             default: break
@@ -406,7 +499,7 @@ struct Console: View {
             }
             return
         }
-        let maxRow = page == .settings ? 8 : page == .pads ? 3 : 4 + (build.output == nil ? 0 : 1) + (build.logURL == nil ? 0 : 1)
+        let maxRow = page == .settings ? 8 : page == .pads ? 3 : buildReportRow - (build.lastReport == nil ? 1 : 0)
         if cmd == .up || cmd == .down { row = max(0, min(maxRow, row + (cmd == .up ? -1 : 1))); return }
         if page == .settings && [.left,.right,.accept].contains(cmd) {
             if row == 0 { personal.toggle() }

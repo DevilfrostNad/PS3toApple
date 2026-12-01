@@ -1,6 +1,8 @@
 """Integration check. Pass a packaged PS3toApple.app; all saves stay in a temp home."""
 import json
 import os
+import shutil
+import struct
 from pathlib import Path
 import subprocess
 import sys
@@ -23,7 +25,29 @@ def verify(app):
         source=resources/'Signal'
         info=inspect(source,True)
         assert info['title']=='Сигнал' and info['version']=='01.00' and info['serial']=='SIGN00001'
-        assert inspect(resources/'Sample.elf',True)['version'] is None
+        assert info['modules'] == {'prx': [], 'spu': []}
+        assert inspect(resources/'Sample.elf',True)['modules'] is None
+        disc = base/'disc'
+        shutil.copytree(source, disc)
+        usr = disc/'PS3_GAME/USRDIR'
+        (usr/'A.SPRX').write_bytes(b'prx')
+        header = bytearray(64)
+        header[:6] = b'\x7fELF\x01\x02'
+        struct.pack_into('>HH', header, 16, 2, 23)
+        (usr/'sound.job').write_bytes(header)
+        container = bytearray(112)
+        container[:4] = b'SCE\0'
+        struct.pack_into('>Q', container, 48, len(container))
+        (usr/'effects.self').write_bytes(container + header)
+        struct.pack_into('>HH', header, 16, 0xffa4, 21)
+        (usr/'library.bin').write_bytes(header)
+        (usr/'ordinary.spu').write_bytes(b'unrelated data')
+        modules = {'prx': ['USRDIR/A.SPRX', 'USRDIR/library.bin'], 'spu': ['USRDIR/effects.self', 'USRDIR/sound.job']}
+        assert inspect(disc,True)['modules'] == modules
+        (usr/'EBOOT.ELF').write_bytes(b'SCE\0' + bytes(108))
+        detail = json.loads(subprocess.check_output([cli,'--inspect-details',disc],text=True))
+        assert 'зашифрован' in detail['issue'] and detail['modules'] == modules and detail['serial'] == 'SIGN00001'
+        assert 'зашифрован' in inspect(disc,False)
         assert 'USRDIR' in inspect(base,False)
         wrong=base/'bad.bin'
         for data, reason in [(b'SCE\0'+bytes(62),'зашифрован'),(b'no','распаковать'),(b'\x7fELF'+bytes(60),'PowerPC')]:
@@ -34,7 +58,13 @@ def verify(app):
             except ValueError as e: assert 'Недостаточно места' in str(e)
             else: raise AssertionError('space check failed')
         game=base/'Тест сохранений.app'
-        subprocess.run([cli,source,game],check=True,capture_output=True,timeout=60)
+        build = subprocess.run([cli,source,game],check=True,capture_output=True,text=True,timeout=60)
+        meta = json.loads((game/'Contents/Resources/Build.json').read_text())
+        count = meta['compiledFiles']
+        assert count > 0
+        progress = [line for line in build.stdout.splitlines() if line.startswith('◇ ')]
+        assert progress == [f'◇ {i}/{count}' for i in range(count+1)]
+        assert build.stdout.index(progress[-1]) < build.stdout.index("◆ Компоновка приложения")
         env={**os.environ,'CFFIXED_USER_HOME':temp}
         for buttons,scene,level in [(b'21q','УЗЕЛ 2',1),(b'q','УЗЕЛ 2',1),(b'212q','СВЯЗЬ УСТАНОВЛЕНА',4)]:
             run=subprocess.run([game/'Contents/MacOS/Launch','--console'],input=buttons,env=env,capture_output=True,timeout=15)

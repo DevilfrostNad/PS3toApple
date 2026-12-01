@@ -15,6 +15,8 @@ The script fetches four exact dependency revisions, applies the integration patc
 python3 -B Tests/check_release.py ./build/PS3toApple.app
 xcrun swiftc -parse-as-library Controllers.swift Tests/ControllerRouting.swift -o ./build/controller-check
 ./build/controller-check
+xcrun swiftc -parse-as-library TestReport.swift Tests/TestReports.swift -o ./build/report-check
+./build/report-check
 ```
 
 The release check builds Signal into a temporary directory, tests invalid inputs, plays the four puzzles, relaunches the game with the saved level, and checks both normal and failed termination records. The controller check uses two virtual controllers to exercise exclusive input capture and disconnect handling.
