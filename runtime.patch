@@ -1,0 +1,63 @@
+--- a/templates/project/main.cpp
++++ b/templates/project/main.cpp
+@@ -198,7 +198,10 @@
+     rsx_backend_present();
+     /* This thread increments and guest threads read, so interlocked rather
+      * than a volatile ++, which on arm64 is neither atomic nor a fence. */
+-    InterlockedIncrement(&g_frames_presented);
++    if (InterlockedIncrement(&g_frames_presented) == 1) {
++        const char* path = getenv("PS3TOAPPLE_FRAME_FILE");
++        if (path) { FILE* f = fopen(path, "wb"); if (f) { fputs("1", f); fclose(f); } }
++    }
+ }
+ 
+ static DWORD WINAPI frame_clock(LPVOID)
+--- a/runtime/syscalls/lv2_register.c
++++ b/runtime/syscalls/lv2_register.c
+@@ -72,6 +72,12 @@
+     (void)ch; /* channel number, ignored */
+ 
+     if (buf_ea && len > 0 && vm_base) {
++        /* Optional text display for interactive debug-TTY homebrew. */
++        const char* screen = getenv("PS3TOAPPLE_TTY_FILE");
++        if (screen && len <= 65536 && (uint64_t)buf_ea + len <= (1ULL << 32)) {
++            FILE* f = fopen(screen, "ab");
++            if (f) { fwrite(vm_base + buf_ea, 1, len, f); fclose(f); }
++        }
+         /* Write guest string data to host stderr */
+         fwrite(vm_base + buf_ea, 1, len, stderr);
+         fflush(stderr);
+@@ -215,6 +221,18 @@
+     /* s32 sys_tty_read(s32 ch, void* buf, u32 len, u32* preadlen) */
+     uint32_t prd_ea = (uint32_t)ctx->gpr[6];
+ 
++    if (getenv("PS3TOAPPLE_TTY_FILE") && vm_base && prd_ea && prd_ea <= 0xfffffffcU) {
++        uint32_t buf = (uint32_t)ctx->gpr[4];
++        if (buf && ctx->gpr[5]) {
++            int c = fgetc(stdin);
++            if (c != EOF) {
++                vm_base[buf] = (uint8_t)c;
++                const uint8_t one[4] = {0, 0, 0, 1};
++                memcpy(vm_base + prd_ea, one, sizeof(one));
++                return 0;
++            }
++        }
++    }
+     /* No TTY input available — return 0 bytes read */
+     if (prd_ea && vm_base)
+         memset(vm_base + prd_ea, 0, 4);
+--- a/runtime/ppu/ppu_loader.cpp
++++ b/runtime/ppu/ppu_loader.cpp
+@@ -3510,6 +3510,12 @@
+             if (n < 20) { fprintf(stderr, "[tty] suspicious len=%u (buf=0x%08X) clamped\n", len, buf); n++; }
+             wlen = 0x4000u;
+         }
++        if (const char* path = getenv("PS3TOAPPLE_TTY_FILE"); path && vm_base && wlen && buf && (uint64_t)buf + wlen <= (1ULL << 32)) {
++            if (FILE* f = fopen(path, "ab")) {
++                for (uint32_t i = 0; i < wlen; ++i) fputc(vm_read8(buf + i), f);
++                fclose(f);
++            }
++        }
+         /* Collapse a repeating line. A title that logs an error from inside a
+          * retry loop prints it thousands of times a second, and every one of
+          * those is an unbuffered fwrite+fflush on the guest thread -- our

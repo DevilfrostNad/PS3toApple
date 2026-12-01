@@ -1,0 +1,44 @@
+<div align="center">
+  <img src="docs/images/icon.png" width="88" alt="">
+  <h1>PS3toApple</h1>
+  <p>Build a PlayStation 3 homebrew game into a standalone app for your Mac.</p>
+  <p><a href="https://github.com/DevilfrostNad/PS3toApple/releases/latest"><strong>Download for Apple silicon</strong></a> · <a href="README.ru.md">Русский</a> · <a href="BUILDING.md">Build from source</a></p>
+  <p><img alt="macOS 14 or later" src="https://img.shields.io/badge/macOS-14%2B-252c38"> <img alt="Apple silicon" src="https://img.shields.io/badge/Apple_silicon-arm64-385985"> <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-285c53"></a></p>
+</div>
+
+![PS3toApple library with Basic Water selected](docs/images/library.jpg)
+
+PS3toApple takes a PS3 executable, recompiles it for Apple silicon and packages the game and its runtime in a macOS application. You can launch the result from Finder or keep it in the launcher's controller-friendly library. Version 0.3 has a Russian interface. The steps below use the labels you will see on screen.
+
+## Try a game in a few minutes
+
+1. On an **Apple silicon Mac running macOS 14 or later**, install Xcode or its Command Line Tools and Python 3.10 or later. These tools are needed on the Mac that builds the game. A Mac running an exported game only needs Apple silicon and macOS 14 or later.
+2. Download **PS3toApple-macOS-arm64.zip**, extract it and open **PS3toApple**. The app uses a local ad hoc signature. [Latest release](https://github.com/DevilfrostNad/PS3toApple/releases/latest)
+3. Open **Сборка** (Build), choose **Сигнал** (Signal), then **Собрать приложение…** (Build app). Save the new application. This four-puzzle homebrew game builds offline.
+4. Open **Игры** (Games), select Signal and press **Играть** (Play). Solve the first puzzle, close the game and open the exported app from Finder to resume.
+
+## Bring your own game
+
+Drop the disc folder containing `PS3_GAME`, the `PS3_GAME` folder itself, a decrypted PS3 PowerPC ELF64 executable, or a debug fSELF onto the launcher. Use the complete folder for games with external assets. Disc folders need a supported executable in `USRDIR`. Extract ISO and PKG containers beforehand.
+
+The build screen checks the executable and available space and reads the title, version and serial from `PARAM.SFO` when present. New exports appear in the library. Use **+** to add an existing PS3toApple export.
+
+## What has been tested
+
+- **Signal** — built from a PS3 game folder, played through all four puzzles, saved progress and resumed the second puzzle after a Finder relaunch. Its PowerPC source generator ships in this repository.
+- **Basic Water 2.0.0** — reached the flight screen at 1280 × 720, rendered through Metal, responded to throttle input and exited normally. The demo option downloads the author's pinned homebrew release and checks its SHA-256. [Basic Water release](https://github.com/utkuhalis/ps3-homebrew/releases/tag/v2.0.0)
+- **Retail titles** — compatibility is unverified. Additional PRX modules, separate SPU workloads and game-specific fixes can require porting work. The build report counts untranslated PPU instructions.
+
+![Basic Water flight screen rendered on Metal](docs/images/basic-water-metal.png)
+
+## Controls and launch reports
+
+Use the D-pad or left stick to navigate, × to select, ○ to go back and L1/R1 to switch sections. **Контроллеры → Проверка ввода** shows buttons, sticks and triggers in isolation. Leave the test with Esc or the on-screen finish button.
+
+Set display, antialiasing, audio, keyboard input and PS3 system language globally or per game. For a 0.3 export, open **… → Отчёт запуска** to see the last launch time, first graphics frame or text screen, exit result and log. You can mark gameplay as tested after playing it yourself.
+
+## Project
+
+The SwiftUI launcher and packaging tools use **ps3recomp** for static recompilation and runtime support. SDL2 handles game input. glslang and SPIRV-Cross are part of the shader toolchain. NX2Apple inspired the launcher workflow and the layout of this project page. [ps3recomp](https://github.com/sp00nznet/ps3recomp) · [NX2Apple](https://github.com/LNPANDY/NX2Apple)
+
+[Release notes](CHANGELOG.md) · [Build and test](BUILDING.md) · [Russian user guide](docs/guide.ru.md) · [Report an issue](https://github.com/DevilfrostNad/PS3toApple/issues/new/choose) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)

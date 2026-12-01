@@ -1,0 +1,53 @@
+import AppKit
+
+struct GameReport {
+    let details: [String]
+    let log: URL?
+    let canConfirm: Bool
+    let signature: String
+
+    init(_ game: Game) {
+        let fm = FileManager.default
+        let buildURL = game.url.appendingPathComponent("Contents/Resources/Build.json")
+        let data = try? Data(contentsOf: buildURL)
+        let meta = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let stamp = (try? buildURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        let identity = (meta["builtAt"] as? String) ?? String(stamp?.timeIntervalSince1970 ?? 0)
+        signature = game.bundleID + "." + identity
+        var rows = [game.installed ? "Приложение собрано" : "Файл приложения недоступен"]
+        if let n = meta["untranslated_ppu_instructions"] as? Int, n > 0 { rows.append("Непереведённые инструкции PPU · " + String(n)) }
+        let root = RunRecord.root(game.bundleID)
+        if let id = RunRecord.latest(in: root) {
+            let dir = RunRecord.folder(id, in: root)
+            let file = dir.appendingPathComponent("Последний запуск.log")
+            log = fm.fileExists(atPath: file.path) ? file : nil
+            let record = (try? Data(contentsOf: dir.appendingPathComponent("run.json"))).flatMap { try? JSONDecoder().decode(RunRecord.self,from: $0) }
+            if let r = record {
+                rows.append("Последний запуск · " + r.started.formatted(date: .abbreviated,time: .shortened))
+                if let e = r.error { rows.append("Ошибка запуска · " + e) }
+                else if let code = r.exitCode {
+                    rows.append(r.signal == true ? "Процесс прерван сигналом " + String(code) :
+                                code == 0 ? "Завершено штатно" : "Ошибка · код завершения " + String(code))
+                } else if let pid = r.pid, kill(pid,0) == 0 { rows.append("Игра запущена") }
+                else { rows.append("Итог запуска не записан") }
+            }
+            if fm.fileExists(atPath: dir.appendingPathComponent("first-frame").path) { rows.append("Получен первый графический кадр") }
+            else if fm.fileExists(atPath: dir.appendingPathComponent("screen.txt").path) { rows.append("Получен текстовый экран игры") }
+            else { rows.append("Первый кадр не зарегистрирован") }
+            let sameBuild = record?.buildStamp == meta["builtAt"] as? String
+            if !sameBuild && record?.pid != nil { rows.append("Последний запуск относится к другой сборке этой игры") }
+            canConfirm = sameBuild && record?.pid != nil
+        } else {
+            let old = root.appendingPathComponent("Последний запуск.log")
+            if let date = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
+                log = old; canConfirm = true
+                rows.append("Предыдущая версия · журнал от " + date.formatted(date: .abbreviated,time: .shortened))
+                rows.append("Эта версия игры не записывала статус кадра и код завершения")
+            } else {
+                log = nil; canConfirm = false
+                rows.append("Запусков пока нет")
+            }
+        }
+        details = rows
+    }
+}
