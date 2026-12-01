@@ -4,6 +4,7 @@
 
 - Exported games monitor launcher exit through a macOS process notification. They exit when the launcher is killed, including during startup. The launcher forwards ordinary stop signals and terminates an unresponsive game after a three-second grace period.
 - Finder launches default to `PS3_VERBOSE=0` so redirecting stderr to the run report does not enable per-event trace logging on guest threads. Explicit overrides and console diagnostics remain available. The latest measured crater FPS is from 0.4.12.
+- On an M2, two successive inFamous launches loaded private copies of the same save. Up to the game's load-complete message, the full trace wrote 641,740 bytes including 4,582 port-send messages. The Finder default wrote 70,574 bytes and zero port-send messages. Both rendered a subsequent Metal frame and exited after the launcher was killed.
 
 ## 0.4.12
 
