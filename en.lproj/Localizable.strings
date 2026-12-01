@@ -196,3 +196,16 @@
 "Тестовая программа не вернула ожидаемый результат." = "The test program did not return the expected result.";
 "требуется Python 3.10 или новее. Установите Python для macOS с python.org." = "Python 3.10 or later is required. Install Python for macOS from python.org.";
 "Сохранить" = "Save";
+"Повреждён заголовок зашифрованного SELF." = "The encrypted SELF header is invalid.";
+"Автоматическая расшифровка поддерживает дисковые приложения PS3. Для этого типа SELF выберите готовый ELF." = "Automatic decryption supports PS3 disc executables. Select a decrypted ELF for this SELF type.";
+"Загрузка компонента RPCS3 для расшифровки" = "Downloading the RPCS3 decryption component";
+"Расшифровка дискового EBOOT.BIN" = "Decrypting the disc EBOOT.BIN";
+"Не удалось загрузить компонент RPCS3. Проверьте подключение к интернету и повторите сборку." = "Could not download RPCS3. Check your internet connection and try building again.";
+"Контрольная сумма компонента RPCS3 не совпала. Повторите сборку." = "The RPCS3 download failed its checksum check. Try building again.";
+"Не удалось запустить компонент расшифровки RPCS3. Подробности в журнале сборки." = "Could not run the RPCS3 decryption component. See the build log for details.";
+"RPCS3 не смог подготовить исполняемый ELF. Проверьте целостность своей дисковой копии." = "RPCS3 could not produce a valid ELF. Check the integrity of your disc dump.";
+"После подготовки ожидался исполняемый файл ELF для PS3." = "Expected a PS3 ELF executable after preparation.";
+"Не удалось загрузить компонент RPCS3." = "Could not download the RPCS3 component.";
+"Расшифровка EBOOT.BIN не удалась." = "Could not decrypt EBOOT.BIN.";
+"EBOOT.BIN будет расшифрован при сборке. При первом использовании потребуется интернет для загрузки RPCS3." = "The builder will decrypt EBOOT.BIN. The first build of this type needs internet access to download RPCS3.";
+"Выберите папку дисковой игры PS3 или исполняемый файл." = "Choose a PS3 disc game folder or an executable file.";

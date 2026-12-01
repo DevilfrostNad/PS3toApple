@@ -18,6 +18,9 @@ struct SourceInfo: Decodable {
             let size = estimatedBytes.formatted(.byteCount(style: .file).locale(language.locale))
             lines.append(language.format("Оценка места для сборки · %@", size))
         }
+        if format == "SELF" {
+            lines.append(language.text("EBOOT.BIN будет расшифрован при сборке. При первом использовании потребуется интернет для загрузки RPCS3."))
+        }
         return lines.joined(separator: "\n")
     }
 }

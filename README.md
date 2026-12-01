@@ -19,7 +19,7 @@ PS3toApple takes a PS3 executable, recompiles it for Apple silicon and packages 
 
 ## Bring your own game
 
-Drop the disc folder containing `PS3_GAME`, the `PS3_GAME` folder itself, a decrypted PS3 PowerPC ELF64 executable, or a debug fSELF onto the launcher. Use the complete folder for games with external assets. Disc folders need a supported executable in `USRDIR`. Extract ISO and PKG containers beforehand.
+Drop the disc folder containing `PS3_GAME`, the `PS3_GAME` folder itself, a decrypted PS3 PowerPC ELF64 executable, or a debug fSELF onto the launcher. Use the complete folder for games with external assets. For a disc with an encrypted application SELF at `USRDIR/EBOOT.BIN`, version 0.4.2 downloads a pinned official RPCS3 build on first use (36 MB on macOS 15+, 58 MB on macOS 14), checks its SHA-256, and decrypts a temporary copy. Later builds reuse the cached download. Extract ISO and PKG containers beforehand.
 
 The build screen checks the executable and available space and reads the title, version and serial from `PARAM.SFO` when present. New exports appear in the library. Use **+** to add an existing PS3toApple export.
 

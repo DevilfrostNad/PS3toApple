@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2
+
+- Build from an encrypted disc EBOOT.BIN directly. PS3toApple downloads and verifies RPCS3 on first use and prepares the executable in a temporary directory.
+
 ## 0.4.1
 
 - Switch the launcher between Russian and English in Settings. Build messages and test reports follow the interface language.

@@ -24,6 +24,7 @@ jobs:
       - name: Test exports and controller routing
         run: |
           codesign --verify --deep --strict "$RUNNER_TEMP/PS3toApple.app"
+          python3 -B Tests/test_disc_self.py
           python3 -B Tests/check_release.py "$RUNNER_TEMP/PS3toApple.app"
           xcrun swiftc -parse-as-library InterfaceLanguage.swift Controllers.swift Tests/ControllerRouting.swift -o "$RUNNER_TEMP/controller-check"
           "$RUNNER_TEMP/controller-check"

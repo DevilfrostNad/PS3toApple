@@ -12,6 +12,7 @@ The script fetches four exact dependency revisions, applies the integration patc
 ## Check the release
 
 ```sh
+python3 -B Tests/test_disc_self.py
 python3 -B Tests/check_release.py ./build/PS3toApple.app
 xcrun swiftc -parse-as-library InterfaceLanguage.swift Controllers.swift Tests/ControllerRouting.swift -o ./build/controller-check
 ./build/controller-check

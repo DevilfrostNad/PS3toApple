@@ -218,8 +218,8 @@ struct Console: View {
                         Image(systemName: build.busy ? "gearshape.2" : "opticaldisc").font(.system(size: 31, weight: .light)).foregroundStyle(frost)
                         Text(build.isDemo ? "Basic Water" : build.isSample ? language.text("Тестовая программа") : build.info?.title ?? build.source?.lastPathComponent ?? language.text("Исходная игра"))
                             .font(.title3.weight(.medium))
-                        Text(build.isDemo ? language.text("При сборке загрузится PS3-версия из релиза автора (6,5 МБ).") : build.info?.description(in: language) ?? build.source?.path ?? language.text("Подойдёт папка PS3_GAME с расшифрованным EBOOT.ELF или отдельный ELF."))
-                            .font(.callout).foregroundStyle(secondaryInk).lineLimit(5).truncationMode(.middle)
+                        Text(build.isDemo ? language.text("При сборке загрузится PS3-версия из релиза автора (6,5 МБ).") : build.info?.description(in: language) ?? build.source?.path ?? language.text("Выберите папку дисковой игры PS3 или исполняемый файл."))
+                            .font(.callout).foregroundStyle(secondaryInk).fixedSize(horizontal: false, vertical: true)
                         if build.checking { ProgressView().controlSize(.small) }
                         if build.busy, let start = build.startedAt {
                             if let count = build.counter {

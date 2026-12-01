@@ -23,7 +23,7 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
     for folder in (mac, licenses, sdk / "tools", sdk / "objects"):
         folder.mkdir(parents=True, exist_ok=True)
     shutil.copytree(HERE / "en.lproj", r / "en.lproj", dirs_exist_ok=True)
-    for name in ("build.sh", "builder.py", "preflight.py", "BasicWater.jpg"):
+    for name in ("build.sh", "builder.py", "preflight.py", "disc_self.py", "BasicWater.jpg"):
         shutil.copy2(HERE / name, r / name)
     for name in ("ppu_loader", "ppu_disasm", "ppu_lifter", "elf_parser", "unfself", "build_spu_workloads",
                  "spu_program_pipeline", "spu_elf", "spu_lifter", "spu_disasm", "find_spu_functions", "extract_spu_images"):
@@ -79,7 +79,7 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
     with (app / "Contents/Info.plist").open("wb") as stream:
         plistlib.dump(dict(CFBundleName="PS3toApple", CFBundleDisplayName="PS3toApple", CFBundleIconFile="AppIcon", CFBundleExecutable="PS3toApple",
                            CFBundleIdentifier="local.ps3toapple.builder", CFBundlePackageType="APPL",
-                           CFBundleShortVersionString="0.4.1", CFBundleVersion="6", CFBundleLocalizations=["ru", "en"], LSMinimumSystemVersion="14.0",
+                           CFBundleShortVersionString="0.4.2", CFBundleVersion="7", CFBundleLocalizations=["ru", "en"], LSMinimumSystemVersion="14.0",
                            CFBundleDevelopmentRegion="ru", NSHighResolutionCapable=True), stream)
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
 

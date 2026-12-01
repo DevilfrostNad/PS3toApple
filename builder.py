@@ -19,6 +19,7 @@ RES = Path(__file__).resolve().parent
 SDK = RES / "SDK"
 TOOLS = SDK / "tools"
 sys.path.insert(0, str(RES))
+from disc_self import decrypt_disc
 from preflight import locate, inspect_boot, inspect_source, inspect_details
 
 TARGET = ["-arch", "arm64", "-mmacosx-version-min=14.0"]
@@ -36,18 +37,15 @@ def tool(name, *args):
     run(sys.executable, "-B", TOOLS / (name + ".py"), *args)
 
 
-def prepare_elf(source, elf):
-    with source.open("rb") as stream:
-        header = stream.read(64)
-    if header.startswith(b"SCE\0"):
-        if header[8:10] != b"\x80\x00":
-            raise ValueError("Этот EBOOT.BIN зашифрован. Выберите расшифрованный EBOOT.ELF из своей копии игры.")
+def prepare_elf(source, elf, kind, build_stage):
+    if kind == "SELF":
+        decrypt_disc(source, elf, build_stage)
+    elif kind == "fSELF":
         tool("unfself", source, "-o", elf)
     else:
-        if header[:4] != b"\x7fELF":
-            raise ValueError("Нужен исполняемый файл ELF для PS3. Образы ISO и пакеты PKG сначала нужно распаковать.")
         shutil.copyfile(source, elf)
-    inspect_boot(elf)
+    if inspect_boot(elf)[0] != "ELF":
+        raise ValueError("После подготовки ожидался исполняемый файл ELF для PS3.")
 
 
 def copy_disc(source, target):
@@ -203,7 +201,7 @@ def build(source, dest):
         disc.mkdir(parents=True)
         elf = resources / "Boot.elf"
         build_stage("Подготовка исполняемого файла PS3")
-        prepare_elf(boot, elf)
+        prepare_elf(boot, elf, info["format"], build_stage)
         report = compile_title(elf, work, mac / "Game", build_stage)
         build_stage("Упаковка приложения и файлов игры")
         if game:
@@ -217,7 +215,7 @@ def build(source, dest):
         with (app / "Contents/Info.plist").open("wb") as stream:
             plistlib.dump(dict(CFBundleName=dest.stem, CFBundleExecutable="Launch", CFBundlePackageType="APPL",
                             CFBundleIdentifier="local.ps3toapple.g" + digest.hexdigest()[:24], LSMinimumSystemVersion="14.0",
-                            CFBundleVersion="6", CFBundleShortVersionString="0.4.1", NSHighResolutionCapable=True), stream)
+                            CFBundleVersion="7", CFBundleShortVersionString="0.4.2", NSHighResolutionCapable=True), stream)
         from datetime import datetime, timezone
         from hashlib import sha256
         sample = RES / "Signal/PS3_GAME/USRDIR/EBOOT.ELF"

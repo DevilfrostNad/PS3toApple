@@ -40,13 +40,48 @@ def validate(stream, header, size, table, container_size):
     if not executable or not mapped_entry:
         raise ValueError("В ELF отсутствует исполняемый сегмент или адрес входа.")
 
+def inspect_disc_self(stream, header, size):
+    invalid = "Повреждён заголовок зашифрованного SELF."
+    if len(header) < 112 or struct.unpack_from(">I", header, 4)[0] != 2 or header[10:12] != b"\0\1":
+        raise ValueError(invalid)
+    header_size, data_size = struct.unpack_from(">QQ", header, 16)
+    app, elf, table, sections, infos = struct.unpack_from(">5Q", header, 40)
+    if not (112 <= header_size <= size and data_size <= size - header_size and
+            112 <= app <= header_size - 32 and 112 <= elf <= header_size - 64):
+        raise ValueError(invalid)
+    stream.seek(app + 12)
+    if struct.unpack(">I", stream.read(4))[0] != 4:  # SELF application type APP (disc executables)
+        raise ValueError("Автоматическая расшифровка поддерживает дисковые приложения PS3. Для этого типа SELF выберите готовый ELF.")
+    stream.seek(elf)
+    image = stream.read(64)
+    stride, count, sh_stride, sh_count = struct.unpack_from(">4H", image, 54)
+    if (table < 112 or table + stride * count > header_size or infos < 112 or infos + count * 32 > header_size or
+            (sh_count and (sh_stride != 64 or sections + sh_count * sh_stride > size))):
+        raise ValueError(invalid)
+    validate(stream, image, 1 << 32, table, header_size)
+    # Segment offsets are relative to the decrypted ELF; compressed SELF size can be much smaller.
+    length = max(64, struct.unpack_from(">Q", image, 32)[0] + stride * count,
+                 struct.unpack_from(">Q", image, 40)[0] + sh_stride * sh_count)
+    for index in range(count):
+        stream.seek(table + index * stride)
+        _, _, offset, _, _, payload, _, _ = struct.unpack(">IIQQQQQQ", stream.read(56))
+        length = max(length, offset + payload)
+        stream.seek(infos + index * 32)
+        offset, packed = struct.unpack(">QQ", stream.read(16))
+        if packed and offset + packed > size:
+            raise ValueError(invalid)
+    if length > 1 << 32:
+        raise ValueError(invalid)
+    return "SELF", max(length, data_size)
+
+
 def inspect_boot(path):
     size = path.stat().st_size
     with path.open("rb") as f:
         h = f.read(112)
         if h.startswith(b"SCE\0"):
             if h[8:10] != b"\x80\x00":
-                raise ValueError("Этот EBOOT.BIN зашифрован. Выберите расшифрованный EBOOT.ELF из своей копии игры.")
+                return inspect_disc_self(f, h, size)
             if len(h) < 112 or h[10:12] != b"\0\1":
                 raise ValueError("Повреждён заголовок fSELF.")
             elf_size = struct.unpack_from(">Q", h, 24)[0]
@@ -152,6 +187,8 @@ def inspect_details(source, dest=None):
         info["format"] = kind
         output = copied + length + 24*MIB
         scratch = 64*MIB + length*12 + output
+        if kind == "SELF":
+            scratch += boot.stat().st_size + 512 * MIB
         info["estimatedBytes"] = scratch
         temp = Path(tempfile.gettempdir())
         check_space(temp, scratch)

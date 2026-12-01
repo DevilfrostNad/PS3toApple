@@ -9,3 +9,5 @@ The launcher, its tools and the Signal and sample generators are distributed und
 - **Basic Water** is a separate homebrew game by utkuhalis. The launcher fetches the author's binary on demand and verifies its checksum. The image of the flight screen in the documentation was captured during testing. The launcher's aviation artwork was generated for this project. [Basic Water 2.0.0](https://github.com/utkuhalis/ps3-homebrew/releases/tag/v2.0.0)
 
 NX2Apple is credited as a design reference. [NX2Apple](https://github.com/LNPANDY/NX2Apple)
+
+For encrypted disc executables the launcher downloads the unmodified official RPCS3 Apple silicon release into the user cache and invokes its headless decryption command. The download is verified by SHA-256 before extraction and execution. RPCS3 is distributed by its authors. [Official builds](https://github.com/RPCS3/rpcs3-binaries-mac-arm64/releases) · [RPCS3 source and licenses](https://github.com/RPCS3/rpcs3)
