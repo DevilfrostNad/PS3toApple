@@ -50,6 +50,7 @@ class DiscImportTests(unittest.TestCase):
 
         def execute(args, **kw):
             if "--decrypt" in args:
+                self.assertIn("--allow-any-location", args)
                 copy = args[-1]
                 self.assertNotEqual(copy, self.source)
                 self.assertEqual(copy.read_bytes(), original)

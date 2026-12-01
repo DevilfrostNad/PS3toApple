@@ -74,7 +74,8 @@ def decrypt_disc(source, destination, stage):
         try:
             subprocess.run(["/usr/bin/tar", "-xf", archive, "-C", work], check=True, timeout=120)
             executable = work / "RPCS3.app/Contents/MacOS/rpcs3"
-            result = subprocess.run([executable, "--decrypt", boot], cwd=work, stdin=subprocess.DEVNULL,
+            # The tool and its disposable profile intentionally live in a temporary build directory.
+            result = subprocess.run([executable, "--allow-any-location", "--decrypt", boot], cwd=work, stdin=subprocess.DEVNULL,
                                     env={**os.environ, "HOME": str(home), "CFFIXED_USER_HOME": str(home)},
                                     timeout=120)
         except (OSError, subprocess.SubprocessError) as error:
