@@ -25,10 +25,11 @@ jobs:
         run: |
           codesign --verify --deep --strict "$RUNNER_TEMP/PS3toApple.app"
           python3 -B Tests/check_release.py "$RUNNER_TEMP/PS3toApple.app"
-          xcrun swiftc -parse-as-library Controllers.swift Tests/ControllerRouting.swift -o "$RUNNER_TEMP/controller-check"
+          xcrun swiftc -parse-as-library InterfaceLanguage.swift Controllers.swift Tests/ControllerRouting.swift -o "$RUNNER_TEMP/controller-check"
           "$RUNNER_TEMP/controller-check"
-          xcrun swiftc -parse-as-library TestReport.swift Tests/TestReports.swift -o "$RUNNER_TEMP/report-check"
+          xcrun swiftc -parse-as-library InterfaceLanguage.swift TestReport.swift Tests/TestReports.swift -o "$RUNNER_TEMP/report-check"
           "$RUNNER_TEMP/report-check"
+          Tests/check_language.sh "$RUNNER_TEMP/PS3toApple.app"
       - name: Package tagged build
         if: startsWith(github.ref, 'refs/tags/')
         run: |

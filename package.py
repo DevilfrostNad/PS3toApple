@@ -22,6 +22,7 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
     licenses = r / "Licenses"
     for folder in (mac, licenses, sdk / "tools", sdk / "objects"):
         folder.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(HERE / "en.lproj", r / "en.lproj", dirs_exist_ok=True)
     for name in ("build.sh", "builder.py", "preflight.py", "BasicWater.jpg"):
         shutil.copy2(HERE / name, r / name)
     for name in ("ppu_loader", "ppu_disasm", "ppu_lifter", "elf_parser", "unfself", "build_spu_workloads",
@@ -62,7 +63,7 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
     install_signal(r / "Signal/PS3_GAME")
     swift = ["xcrun", "swiftc", "-O", "-target", "arm64-apple-macos14.0"]
     subprocess.run([*swift, "-parse-as-library", HERE / "LaunchOptions.swift", HERE / "GameMain.swift", HERE / "TextGameWindow.swift", HERE / "RunRecord.swift", "-o", r / "GameMain"], check=True)
-    subprocess.run([*swift, "-parse-as-library", *[HERE / name for name in ("PS3toApple.swift", "ConsoleViews.swift", "BuildModel.swift", "Controllers.swift", "LaunchOptions.swift", "Library.swift", "GameReport.swift", "RunRecord.swift", "TestReport.swift")], "-o", mac / "PS3toApple"], check=True)
+    subprocess.run([*swift, "-parse-as-library", *[HERE / name for name in ("PS3toApple.swift", "ConsoleViews.swift", "BuildModel.swift", "Controllers.swift", "LaunchOptions.swift", "Library.swift", "GameReport.swift", "RunRecord.swift", "TestReport.swift", "InterfaceLanguage.swift")], "-o", mac / "PS3toApple"], check=True)
     with tempfile.TemporaryDirectory() as temp:
         icons = Path(temp) / "AppIcon.iconset"
         subprocess.run(["xcrun", "swift", HERE / "icon.swift", icons], check=True)
@@ -78,7 +79,7 @@ def assemble(engine, sdl, build, glslang, spirvcross, app):
     with (app / "Contents/Info.plist").open("wb") as stream:
         plistlib.dump(dict(CFBundleName="PS3toApple", CFBundleDisplayName="PS3toApple", CFBundleIconFile="AppIcon", CFBundleExecutable="PS3toApple",
                            CFBundleIdentifier="local.ps3toapple.builder", CFBundlePackageType="APPL",
-                           CFBundleShortVersionString="0.4", CFBundleVersion="5", LSMinimumSystemVersion="14.0",
+                           CFBundleShortVersionString="0.4.1", CFBundleVersion="6", CFBundleLocalizations=["ru", "en"], LSMinimumSystemVersion="14.0",
                            CFBundleDevelopmentRegion="ru", NSHighResolutionCapable=True), stream)
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
 

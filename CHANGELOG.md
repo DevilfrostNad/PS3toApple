@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Switch the launcher between Russian and English in Settings. Build messages and test reports follow the interface language.
+
 ## 0.4
 
 - Inspect additional PRX modules and standalone SPU executables before starting a build.

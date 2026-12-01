@@ -38,7 +38,7 @@ struct GameReport {
             log = fm.fileExists(atPath: file.path) ? file : nil
             let record = (try? Data(contentsOf: dir.appendingPathComponent("run.json"))).flatMap { try? JSONDecoder().decode(RunRecord.self,from: $0) }
             if let r = record {
-                rows.append("Последний запуск · " + r.started.formatted(date: .abbreviated,time: .shortened))
+                rows.append("Последний запуск · " + r.started.formatted(.dateTime.year().month(.abbreviated).day().hour().minute().locale(InterfaceLanguage.current.locale)))
                 if let e = r.error { rows.append("Ошибка запуска · " + e) }
                 else if let code = r.exitCode {
                     rows.append(r.signal == true ? "Процесс прерван сигналом " + String(code) :
@@ -56,7 +56,7 @@ struct GameReport {
             let old = root.appendingPathComponent("Последний запуск.log")
             if let date = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
                 log = old; canConfirm = true
-                rows.append("Предыдущая версия · журнал от " + date.formatted(date: .abbreviated,time: .shortened))
+                rows.append("Предыдущая версия · журнал от " + date.formatted(.dateTime.year().month(.abbreviated).day().hour().minute().locale(InterfaceLanguage.current.locale)))
                 rows.append("Эта версия игры не записывала статус кадра и код завершения")
             } else {
                 log = nil; canConfirm = false

@@ -151,20 +151,21 @@ struct StickScope: View {
 
 struct PadPanel: View {
     @ObservedObject var pads: Pads
+    let language: InterfaceLanguage
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             HStack { Image(systemName: "gamecontroller.fill").foregroundStyle(frost)
-                Text(pads.name).font(.headline); Spacer()
+                Text(pads.name(in: language)).font(.headline); Spacer()
                 Circle().fill(pads.devices.isEmpty ? .gray : .green).frame(width: 7, height: 7) }
             Divider()
             HStack(spacing: 15) {
-                StickScope(title: "Левый стик", x: pads.state.lx, y: pads.state.ly)
-                StickScope(title: "Правый стик", x: pads.state.rx, y: pads.state.ry)
+                StickScope(title: language.text("Левый стик"), x: pads.state.lx, y: pads.state.ly)
+                StickScope(title: language.text("Правый стик"), x: pads.state.rx, y: pads.state.ry)
                 Spacer()
                 VStack { key("△"); HStack(spacing: 15) { key("□"); key("○") }; key("×") }.font(.headline)
             }
             HStack { trigger("L2", pads.state.lt); trigger("R2", pads.state.rt) }
-            Text(pads.state.buttons.isEmpty ? "Кнопки отпущены" : pads.state.buttons.sorted().joined(separator: "   "))
+            Text(pads.state.buttons.isEmpty ? language.text("Кнопки отпущены") : pads.state.buttons.sorted().joined(separator: "   "))
                 .font(.caption).foregroundStyle(secondaryInk).lineLimit(2)
         }.padding(20).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16)).focusEdge(false, radius: 16)
     }

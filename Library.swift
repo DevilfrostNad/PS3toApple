@@ -76,8 +76,8 @@ final class Library: ObservableObject {
     func importGame() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.applicationBundle]
-        panel.prompt = "Добавить"
-        panel.message = "Выберите собранную игру PS3toApple."
+        panel.prompt = InterfaceLanguage.current.text("Добавить")
+        panel.message = InterfaceLanguage.current.text("Выберите собранную игру PS3toApple.")
         if panel.runModal() == .OK, let url = panel.url { add(url) }
     }
     func remove() {

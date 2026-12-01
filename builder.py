@@ -217,7 +217,7 @@ def build(source, dest):
         with (app / "Contents/Info.plist").open("wb") as stream:
             plistlib.dump(dict(CFBundleName=dest.stem, CFBundleExecutable="Launch", CFBundlePackageType="APPL",
                             CFBundleIdentifier="local.ps3toapple.g" + digest.hexdigest()[:24], LSMinimumSystemVersion="14.0",
-                            CFBundleVersion="5", CFBundleShortVersionString="0.4", NSHighResolutionCapable=True), stream)
+                            CFBundleVersion="6", CFBundleShortVersionString="0.4.1", NSHighResolutionCapable=True), stream)
         from datetime import datetime, timezone
         from hashlib import sha256
         sample = RES / "Signal/PS3_GAME/USRDIR/EBOOT.ELF"

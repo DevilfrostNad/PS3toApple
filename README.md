@@ -8,7 +8,7 @@
 
 ![PS3toApple library with Basic Water selected](docs/images/library.jpg)
 
-PS3toApple takes a PS3 executable, recompiles it for Apple silicon and packages the game and its runtime in a macOS application. You can launch the result from Finder or keep it in the launcher's controller-friendly library. Version 0.3 has a Russian interface. The steps below use the labels you will see on screen.
+PS3toApple takes a PS3 executable, recompiles it for Apple silicon and packages the game and its runtime in a macOS application. You can launch the result from Finder or keep it in the launcher's controller-friendly library. In version 0.4.1, open the gear icon and choose **Настройки → Язык интерфейса → English** to switch the launcher to English. The choice applies immediately and is remembered. The PS3 system language has its own setting.
 
 ## Try a game in a few minutes
 

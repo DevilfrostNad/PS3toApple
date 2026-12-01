@@ -43,7 +43,7 @@ final class Pads: ObservableObject {
     private var held: [ObjectIdentifier: [Command]] = [:]
     private var waitingForRelease: Set<ObjectIdentifier> = []
     private var observers: [NSObjectProtocol] = []
-    var name: String { devices.indices.contains(current) ? devices[current].vendorName ?? "Геймпад" : "Нет подключения" }
+    func name(in language: InterfaceLanguage) -> String { devices.indices.contains(current) ? devices[current].vendorName ?? language.text("Геймпад") : language.text("Нет подключения") }
 
     init() {
         GCController.shouldMonitorBackgroundEvents = false

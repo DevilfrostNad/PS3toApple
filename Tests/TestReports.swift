@@ -18,7 +18,7 @@ struct TestReports {
             report.record(line)
         }
         report.diagnostics += lines
-        let text = report.text
+        let text = report.text(in: .russian)
         precondition(report.stages == ["Компиляция для Apple Silicon"])
         precondition(text.contains("2 из 5") && text.contains("01.00") && text.contains("критической"))
         precondition(!text.contains("Private Person") && !text.contains("secret from guest"))

@@ -14,7 +14,9 @@ struct FileCounter: Codable {
         self.total = total
     }
 
-    var label: String { "Скомпилировано файлов: \(done) из \(total)" }
+    func label(in language: InterfaceLanguage) -> String {
+        language.format("Скомпилировано файлов: %lld из %lld", done, total)
+    }
 }
 
 struct TestReport: Codable {
@@ -112,20 +114,20 @@ struct TestReport: Codable {
         return String(cString: buffer)
     }
 
-    var text: String {
+    func text(in language: InterfaceLanguage) -> String {
         func checked(_ field: String?, _ pattern: String) -> String {
-            guard let field, let match = field.range(of: pattern, options: .regularExpression), match == field.startIndex..<field.endIndex else { return "нет данных" }
+            guard let field, let match = field.range(of: pattern, options: .regularExpression), match == field.startIndex..<field.endIndex else { return language.text("нет данных") }
             return field
         }
         let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let os = ProcessInfo.processInfo.operatingSystemVersion
-        var rows = ["Отчёт о тесте PS3toApple \(appVersion)", "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · \(Self.chip)",
-                    "Код игры: " + checked(serial, #"[A-Za-z0-9_-]{1,20}"#), "Версия игры: " + checked(version, #"[0-9]+(?:\.[0-9]+){0,3}"#)]
-        if let prxCount, let spuCount { rows.append("Дополнительные модули PRX: \(prxCount) · Отдельные программы SPU: \(spuCount)") }
-        rows.append(result)
-        rows += stages.map { "◆ " + $0 }
-        if let counter { rows.append(counter.label) }
-        rows += diagnostics
+        var rows = [language.format("Отчёт о тесте PS3toApple %@", appVersion), "macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · \(Self.chip)",
+                    language.text("Код игры: ") + checked(serial, #"[A-Za-z0-9_-]{1,20}"#), language.text("Версия игры: ") + checked(version, #"[0-9]+(?:\.[0-9]+){0,3}"#)]
+        if let prxCount, let spuCount { rows.append(language.format("Дополнительные модули PRX: %lld · Отдельные программы SPU: %lld", prxCount, spuCount)) }
+        rows += result.components(separatedBy: "\n").map(language.message)
+        rows += stages.map { "◆ " + language.message($0) }
+        if let counter { rows.append(counter.label(in: language)) }
+        rows += diagnostics.map(language.message)
         return rows.joined(separator: "\n") + "\n"
     }
 }

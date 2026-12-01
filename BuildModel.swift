@@ -11,9 +11,14 @@ struct SourceInfo: Decodable {
     let title: String, version: String?, serial: String?, format: String?, estimatedBytes: Int64?
     let modules: ModuleInventory?
     let issue: String?
-    var description: String {
-        let id = [format, version.map { "Версия " + $0 } ?? "Версия не указана", serial].compactMap { $0 }.joined(separator: " · ")
-        return id + (estimatedBytes.map { "\nОценка места для сборки · " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? "")
+    func description(in language: InterfaceLanguage) -> String {
+        let versionText = version.map { language.format("Версия %@", $0) } ?? language.text("Версия не указана")
+        var lines = [[format, versionText, serial].compactMap { $0 }.joined(separator: " · ")]
+        if let estimatedBytes {
+            let size = estimatedBytes.formatted(.byteCount(style: .file).locale(language.locale))
+            lines.append(language.format("Оценка места для сборки · %@", size))
+        }
+        return lines.joined(separator: "\n")
     }
 }
 
@@ -124,8 +129,8 @@ final class BuildModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
-        panel.prompt = "Выбрать"
-        panel.message = "Выберите папку игры или исполняемый файл PS3."
+        panel.prompt = InterfaceLanguage.current.text("Выбрать")
+        panel.message = InterfaceLanguage.current.text("Выберите папку игры или исполняемый файл PS3.")
         if panel.runModal() == .OK, let url = panel.url { select(url) }
     }
 
@@ -137,9 +142,9 @@ final class BuildModel: ObservableObject {
         panel.allowedContentTypes = [.applicationBundle]
         panel.canCreateDirectories = true
         let base = source.pathExtension.isEmpty ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
-        panel.nameFieldStringValue = (isSample ? "Проверка PS3" : (isDemo ? "Basic Water" : (info?.title ?? base))) + ".app"
-        panel.prompt = "Собрать"
-        panel.message = "Сохраните приложение под новым именем."
+        panel.nameFieldStringValue = (isSample ? InterfaceLanguage.current.text("Проверка PS3") : (isDemo ? "Basic Water" : (info?.title ?? base))) + ".app"
+        panel.prompt = InterfaceLanguage.current.text("Собрать")
+        panel.message = InterfaceLanguage.current.text("Сохраните приложение под новым именем.")
         guard panel.runModal() == .OK, let target = panel.url else { return }
         build(to: target)
     }
